@@ -7,13 +7,26 @@ const productSelect = `
   categories ( id, name, slug )
 `
 
-export async function fetchActiveProducts(): Promise<Product[]> {
-  const { data, error } = await supabase
+export async function fetchActiveProducts(categorySlug?: string | null): Promise<Product[]> {
+  let query = supabase
     .from('products')
     .select(productSelect)
     .eq('is_active', true)
     .order('created_at', { ascending: false })
 
+  if (categorySlug) {
+    const { data: cat, error: catError } = await supabase
+      .from('categories')
+      .select('id')
+      .eq('slug', categorySlug)
+      .maybeSingle()
+
+    if (catError) throw catError
+    if (!cat) return []
+    query = query.eq('category_id', cat.id)
+  }
+
+  const { data, error } = await query
   if (error) throw error
   return (data ?? []) as Product[]
 }

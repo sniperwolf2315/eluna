@@ -12,6 +12,7 @@ import { OrderPage } from '@/pages/OrderPage'
 import { AdminLoginPage } from '@/pages/admin/AdminLoginPage'
 import { AdminOrdersPage } from '@/pages/admin/AdminOrdersPage'
 import { AdminProductsPage } from '@/pages/admin/AdminProductsPage'
+import { AdminCategoriesPage } from '@/pages/admin/AdminCategoriesPage'
 
 export default function App() {
   return (
@@ -33,6 +34,7 @@ export default function App() {
             <Route path="admin" element={<AdminLayout />}>
               <Route index element={<AdminOrdersPage />} />
               <Route path="productos" element={<AdminProductsPage />} />
+              <Route path="categorias" element={<AdminCategoriesPage />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

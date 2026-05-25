@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useCart } from '@/context/CartContext'
 import { useAuth } from '@/context/AuthContext'
 import { formatPrice } from '@/lib/format'
 import { createOrder } from '@/lib/orders'
+import { estimateShipping } from '@/lib/shipping'
 import type { CheckoutForm } from '@/types/database'
 
 const emptyForm: CheckoutForm = {
@@ -15,13 +16,33 @@ const emptyForm: CheckoutForm = {
   shippingNotes: '',
 }
 
+const CITY_SUGGESTIONS = [
+  'Bogotá',
+  'Medellín',
+  'Cali',
+  'Barranquilla',
+  'Bucaramanga',
+  'Cartagena',
+  'Pereira',
+  'Manizales',
+  'Cúcuta',
+  'Ibagué',
+]
+
 export function CheckoutPage() {
-  const { items, subtotal, clearCart } = useCart()
+  const { items, subtotal, itemCount, clearCart } = useCart()
   const { user } = useAuth()
   const navigate = useNavigate()
   const [form, setForm] = useState<CheckoutForm>(emptyForm)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const shipping = useMemo(
+    () => estimateShipping(form.shippingCity, subtotal, itemCount),
+    [form.shippingCity, subtotal, itemCount]
+  )
+
+  const total = subtotal + shipping.cost
 
   if (items.length === 0) {
     return (
@@ -41,13 +62,15 @@ export function CheckoutPage() {
     setSubmitting(true)
     setError(null)
     try {
-      const orderId = await createOrder(items, form, user?.id ?? null)
+      const orderId = await createOrder(items, form, user?.id ?? null, shipping)
       clearCart()
       navigate(
         `/pedido/${orderId}?email=${encodeURIComponent(form.customerEmail)}`
       )
     } catch {
-      setError('No se pudo crear el pedido. Verifica Supabase y vuelve a intentar.')
+      setError(
+        'No se pudo crear el pedido. Si es la primera vez, ejecuta supabase/add-shipping.sql en Supabase.'
+      )
     } finally {
       setSubmitting(false)
     }
@@ -57,7 +80,7 @@ export function CheckoutPage() {
     <div className="page checkout">
       <h1>Checkout</h1>
       <div className="checkout-grid">
-        <form className="form" onSubmit={handleSubmit}>
+        <form className="form checkout-form" onSubmit={handleSubmit}>
           <h2>Datos de envío</h2>
           <label>
             Nombre completo *
@@ -96,9 +119,16 @@ export function CheckoutPage() {
             Ciudad *
             <input
               required
+              list="ciudades-col"
               value={form.shippingCity}
               onChange={(e) => updateField('shippingCity', e.target.value)}
+              placeholder="Ej. Bogotá"
             />
+            <datalist id="ciudades-col">
+              {CITY_SUGGESTIONS.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
           </label>
           <label>
             Notas de entrega
@@ -111,27 +141,41 @@ export function CheckoutPage() {
 
           {error && <p className="error-text">{error}</p>}
 
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? 'Procesando…' : 'Confirmar pedido'}
+          <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
+            {submitting ? 'Procesando…' : `Confirmar pedido — ${formatPrice(total)}`}
           </button>
           <p className="muted small">
-            El pago en línea (Wompi / Mercado Pago) se integrará en el siguiente paso.
-            Por ahora el pedido queda en estado pendiente.
+            Envío estimado vía Inter Rapidísimo. Pago en línea (Wompi) en el siguiente paso.
           </p>
         </form>
 
         <aside className="checkout-summary">
           <h2>Resumen</h2>
-          <ul>
+          <ul className="checkout-lines">
             {items.map((i) => (
               <li key={i.productId}>
-                {i.name} × {i.quantity} — {formatPrice(i.price * i.quantity)}
+                <span>
+                  {i.name} × {i.quantity}
+                </span>
+                <span>{formatPrice(i.price * i.quantity)}</span>
               </li>
             ))}
           </ul>
-          <p className="checkout-total">
-            <strong>Total:</strong> {formatPrice(subtotal)}
-          </p>
+          <div className="checkout-lines checkout-totals">
+            <p>
+              <span>Subtotal</span>
+              <span>{formatPrice(subtotal)}</span>
+            </p>
+            <p>
+              <span>{shipping.label}</span>
+              <span>{shipping.cost === 0 ? 'Gratis' : formatPrice(shipping.cost)}</span>
+            </p>
+            <p className="checkout-total">
+              <strong>Total</strong>
+              <strong>{formatPrice(total)}</strong>
+            </p>
+          </div>
+          <p className="muted small">{shipping.etaDays}</p>
         </aside>
       </div>
     </div>

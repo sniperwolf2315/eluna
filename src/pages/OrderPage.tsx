@@ -49,6 +49,10 @@ export function OrderPage() {
             </li>
           ))}
         </ul>
+        <p><strong>Subtotal:</strong> {formatPrice(order.subtotal)}</p>
+        {(order.shipping_cost ?? 0) > 0 && (
+          <p><strong>Envío:</strong> {formatPrice(order.shipping_cost!)}</p>
+        )}
         <p><strong>Total:</strong> {formatPrice(order.total)}</p>
       </section>
 

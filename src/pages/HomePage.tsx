@@ -1,48 +1,45 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ProductCard } from '@/components/ProductCard'
-import { fetchActiveProducts } from '@/lib/products'
-import type { Product } from '@/types/database'
+import { fetchCategories } from '@/lib/categories'
+import { ProductCatalog } from '@/components/ProductCatalog'
+import type { Category } from '@/types/database'
 
 export function HomePage() {
-  const [products, setProducts] = useState<Product[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [categories, setCategories] = useState<Category[]>([])
 
   useEffect(() => {
-    fetchActiveProducts()
-      .then((data) => setProducts(data.slice(0, 4)))
-      .catch(() => setError('No se pudieron cargar los productos. Revisa la conexión con Supabase.'))
-      .finally(() => setLoading(false))
+    fetchCategories().then(setCategories).catch(() => {})
   }, [])
 
   return (
     <div className="page">
       <section className="hero">
         <h1>Bienvenido a Eluna</h1>
-        <p>Tu tienda online. Descubre productos seleccionados con envío a todo Colombia.</p>
+        <p>Tu catálogo online con envío a todo Colombia.</p>
         <Link to="/productos" className="btn btn-primary">
-          Ver catálogo
+          Ver catálogo completo
         </Link>
       </section>
 
+      {categories.length > 0 && (
+        <section className="section">
+          <h2>Categorías</h2>
+          <div className="category-filter">
+            {categories.map((cat) => (
+              <Link
+                key={cat.id}
+                to={`/productos?categoria=${cat.slug}`}
+                className="filter-chip"
+              >
+                {cat.name}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section className="section">
-        <div className="section-header">
-          <h2>Destacados</h2>
-          <Link to="/productos">Ver todos →</Link>
-        </div>
-
-        {loading && <p className="muted">Cargando productos…</p>}
-        {error && <p className="error-text">{error}</p>}
-        {!loading && !error && products.length === 0 && (
-          <p className="muted">Aún no hay productos publicados.</p>
-        )}
-
-        <div className="product-grid">
-          {products.map((p) => (
-            <ProductCard key={p.id} product={p} />
-          ))}
-        </div>
+        <ProductCatalog title="Destacados" limit={8} showFilters={false} />
       </section>
     </div>
   )

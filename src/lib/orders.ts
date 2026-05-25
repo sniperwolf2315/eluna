@@ -1,13 +1,15 @@
 import { supabase } from '@/lib/supabase'
+import type { ShippingEstimate } from '@/lib/shipping'
 import type { CartItem, CheckoutForm, Order, OrderStatus } from '@/types/database'
 
 export async function createOrder(
   items: CartItem[],
   form: CheckoutForm,
-  userId: string | null
+  userId: string | null,
+  shipping: ShippingEstimate
 ): Promise<string> {
   const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0)
-  const total = subtotal
+  const total = subtotal + shipping.cost
 
   const { data: order, error: orderError } = await supabase
     .from('orders')
@@ -21,6 +23,8 @@ export async function createOrder(
       shipping_city: form.shippingCity,
       shipping_notes: form.shippingNotes || null,
       subtotal,
+      shipping_cost: shipping.cost,
+      shipping_carrier: shipping.carrier,
       total,
     })
     .select('id')

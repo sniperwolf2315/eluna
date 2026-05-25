@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, Outlet } from 'react-router-dom'
 import { useCart } from '@/context/CartContext'
 import { useAuth } from '@/context/AuthContext'
@@ -6,28 +7,57 @@ import { isSupabaseConfigured } from '@/lib/supabase'
 export function Layout() {
   const { itemCount } = useCart()
   const { isAdmin, signOut } = useAuth()
+  const [menuOpen, setMenuOpen] = useState(false)
+
+  function closeMenu() {
+    setMenuOpen(false)
+  }
 
   return (
     <div className="app">
       <header className="header">
-        <Link to="/" className="logo">
+        <Link to="/" className="logo" onClick={closeMenu}>
           Eluna
         </Link>
-        <nav className="nav">
-          <Link to="/productos">Productos</Link>
-          <Link to="/carrito" className="nav-cart">
+        <button
+          type="button"
+          className="nav-toggle"
+          aria-expanded={menuOpen}
+          aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'}
+          onClick={() => setMenuOpen((o) => !o)}
+        >
+          <span />
+          <span />
+          <span />
+        </button>
+        <nav className={`nav ${menuOpen ? 'nav-open' : ''}`}>
+          <Link to="/productos" onClick={closeMenu}>
+            Productos
+          </Link>
+          <Link to="/carrito" className="nav-cart" onClick={closeMenu}>
             Carrito
             {itemCount > 0 && <span className="badge">{itemCount}</span>}
           </Link>
           {isAdmin ? (
             <>
-              <Link to="/admin">Admin</Link>
-              <button type="button" className="btn-link" onClick={() => signOut()}>
+              <Link to="/admin" onClick={closeMenu}>
+                Admin
+              </Link>
+              <button
+                type="button"
+                className="btn-link"
+                onClick={() => {
+                  signOut()
+                  closeMenu()
+                }}
+              >
                 Salir
               </button>
             </>
           ) : (
-            <Link to="/admin/login">Admin</Link>
+            <Link to="/admin/login" onClick={closeMenu}>
+              Admin
+            </Link>
           )}
         </nav>
       </header>

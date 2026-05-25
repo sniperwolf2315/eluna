@@ -57,7 +57,9 @@ export interface Order {
   shipping_city: string
   shipping_notes: string | null
   subtotal: number
+  shipping_cost?: number
   total: number
+  shipping_carrier?: string | null
   payment_reference: string | null
   payment_provider: string | null
   created_at: string

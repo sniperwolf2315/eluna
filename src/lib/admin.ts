@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import { slugify } from '@/lib/format'
-import type { OrderStatus, Product } from '@/types/database'
+import type { Category, OrderStatus, Product } from '@/types/database'
 
 const productSelect = `*, product_images ( * ), categories ( * )`
 
@@ -95,14 +95,55 @@ export async function uploadProductImage(
   return url
 }
 
-export async function fetchCategories() {
+export async function fetchCategories(): Promise<Category[]> {
   const { data, error } = await supabase
     .from('categories')
     .select('*')
     .order('name')
 
   if (error) throw error
-  return data ?? []
+  return (data ?? []) as Category[]
+}
+
+export interface CategoryInput {
+  name: string
+  description: string
+}
+
+export async function createCategory(input: CategoryInput): Promise<Category> {
+  const slug = slugify(input.name)
+  const { data, error } = await supabase
+    .from('categories')
+    .insert({
+      name: input.name,
+      slug,
+      description: input.description || null,
+    })
+    .select('*')
+    .single()
+
+  if (error) throw error
+  return data as Category
+}
+
+export async function updateCategory(
+  id: string,
+  input: Partial<CategoryInput>
+): Promise<void> {
+  const payload: Record<string, unknown> = {}
+  if (input.name !== undefined) {
+    payload.name = input.name
+    payload.slug = slugify(input.name)
+  }
+  if (input.description !== undefined) payload.description = input.description
+
+  const { error } = await supabase.from('categories').update(payload).eq('id', id)
+  if (error) throw error
+}
+
+export async function deleteCategory(id: string): Promise<void> {
+  const { error } = await supabase.from('categories').delete().eq('id', id)
+  if (error) throw error
 }
 
 export async function updateOrderStatusAdmin(

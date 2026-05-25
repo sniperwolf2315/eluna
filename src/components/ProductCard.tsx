@@ -20,6 +20,9 @@ export function ProductCard({ product }: ProductCardProps) {
         )}
       </Link>
       <div className="product-card-body">
+        {product.categories && (
+          <span className="product-card-category">{product.categories.name}</span>
+        )}
         <Link to={`/productos/${product.slug}`}>
           <h3>{product.name}</h3>
         </Link>
