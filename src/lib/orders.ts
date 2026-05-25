@@ -1,0 +1,98 @@
+import { supabase } from '@/lib/supabase'
+import type { CartItem, CheckoutForm, Order, OrderStatus } from '@/types/database'
+
+export async function createOrder(
+  items: CartItem[],
+  form: CheckoutForm,
+  userId: string | null
+): Promise<string> {
+  const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0)
+  const total = subtotal
+
+  const { data: order, error: orderError } = await supabase
+    .from('orders')
+    .insert({
+      user_id: userId,
+      status: 'pendiente',
+      customer_name: form.customerName,
+      customer_email: form.customerEmail,
+      customer_phone: form.customerPhone || null,
+      shipping_address: form.shippingAddress,
+      shipping_city: form.shippingCity,
+      shipping_notes: form.shippingNotes || null,
+      subtotal,
+      total,
+    })
+    .select('id')
+    .single()
+
+  if (orderError) throw orderError
+
+  const orderItems = items.map((item) => ({
+    order_id: order.id,
+    product_id: item.productId,
+    product_name: item.name,
+    unit_price: item.price,
+    quantity: item.quantity,
+    line_total: item.price * item.quantity,
+  }))
+
+  const { error: itemsError } = await supabase.from('order_items').insert(orderItems)
+  if (itemsError) throw itemsError
+
+  return order.id as string
+}
+
+export async function fetchOrderById(
+  id: string,
+  customerEmail?: string
+): Promise<Order | null> {
+  if (customerEmail) {
+    const { data: orderRows, error: orderError } = await supabase.rpc(
+      'get_order_for_customer',
+      { p_order_id: id, p_email: customerEmail }
+    )
+    if (orderError) throw orderError
+    const order = orderRows?.[0]
+    if (!order) return null
+
+    const { data: items, error: itemsError } = await supabase.rpc(
+      'get_order_items_for_customer',
+      { p_order_id: id, p_email: customerEmail }
+    )
+    if (itemsError) throw itemsError
+
+    return { ...order, order_items: items ?? [] } as Order
+  }
+
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*, order_items (*)')
+    .eq('id', id)
+    .maybeSingle()
+
+  if (error) throw error
+  return data as Order | null
+}
+
+export async function fetchAllOrders(): Promise<Order[]> {
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*, order_items (*)')
+    .order('created_at', { ascending: false })
+
+  if (error) throw error
+  return (data ?? []) as Order[]
+}
+
+export async function updateOrderStatus(
+  orderId: string,
+  status: OrderStatus
+): Promise<void> {
+  const { error } = await supabase
+    .from('orders')
+    .update({ status })
+    .eq('id', orderId)
+
+  if (error) throw error
+}
