@@ -11,6 +11,7 @@ import { ShippingLocationSelect } from '@/components/ShippingLocationSelect'
 import { formatPrice } from '@/lib/format'
 
 import { validateCartAgainstCatalog } from '@/lib/cartValidation'
+import { isWompiConfigured } from '@/lib/payments'
 import { createOrder } from '@/lib/orders'
 
 import { quoteShipping, type ShippingEstimate } from '@/lib/shipping'
@@ -149,7 +150,7 @@ export function CheckoutPage() {
 
     setShippingLoading(true)
 
-    quoteShipping(destinationCity, shippingLines)
+    quoteShipping(destinationCity, shippingLines, form.shippingDepartment)
 
       .then((est) => {
 
@@ -171,7 +172,7 @@ export function CheckoutPage() {
 
     }
 
-  }, [destinationCity, shippingLines, needsShippingQuote])
+  }, [destinationCity, form.shippingDepartment, shippingLines, needsShippingQuote])
 
 
 
@@ -238,17 +239,22 @@ export function CheckoutPage() {
         return
       }
 
-      const finalShipping = await quoteShipping(destinationCity, shippingLines)
+      const finalShipping = await quoteShipping(
+        destinationCity,
+        shippingLines,
+        form.shippingDepartment
+      )
 
       const orderId = await createOrder(valid, form, user?.id ?? null, finalShipping)
 
       clearCart()
 
-      navigate(
-
-        `/pedido/${orderId}?email=${encodeURIComponent(form.customerEmail)}`
-
-      )
+      const emailParam = encodeURIComponent(form.customerEmail)
+      if (isWompiConfigured()) {
+        navigate(`/pedido/${orderId}/pagar?email=${emailParam}`)
+      } else {
+        navigate(`/pedido/${orderId}?email=${emailParam}`)
+      }
 
     } catch (err) {
 
@@ -392,7 +398,11 @@ export function CheckoutPage() {
 
           <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
 
-            {submitting ? 'Procesando…' : `Confirmar pedido — ${formatPrice(total)}`}
+            {submitting
+              ? 'Procesando…'
+              : isWompiConfigured()
+                ? `Continuar al pago — ${formatPrice(total)}`
+                : `Confirmar pedido — ${formatPrice(total)}`}
 
           </button>
 

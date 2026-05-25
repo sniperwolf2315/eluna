@@ -1,6 +1,6 @@
-import { DEPARTMENTS_COLOMBIA } from '@/data/locations-colombia'
+import { getAllMunicipalities } from '@/data/locations-colombia'
 
-/** Ciudades/municipios estandarizados (derivados de departamentos) */
-export const CITIES_COLOMBIA = DEPARTMENTS_COLOMBIA.flatMap((d) => d.municipalities)
+/** Municipios de Colombia (lista completa, ordenada) */
+export const CITIES_COLOMBIA = getAllMunicipalities()
 
-export type CityColombia = (typeof CITIES_COLOMBIA)[number]
+export type CityColombia = string

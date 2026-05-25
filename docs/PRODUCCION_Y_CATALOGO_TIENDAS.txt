@@ -1,0 +1,249 @@
+================================================================================
+ELUNA — Producción, Wompi, Inter Rapidísimo y réplica para más tiendas
+================================================================================
+Plantilla para desplegar esta tienda y reutilizar el stack en nuevos proyectos
+del catálogo (misma base de código, distinto Supabase / dominio / credenciales).
+
+Última actualización: mayo 2026
+Repositorio: https://github.com/sniperwolf2315/eluna (rama dev)
+
+================================================================================
+A. CHECKLIST PRODUCCIÓN — UNA TIENDA NUEVA
+================================================================================
+
+[ ] 1. SUPABASE (proyecto dedicado por tienda)
+    - Crear proyecto en https://supabase.com
+    - SQL Editor → ejecutar en orden:
+        a) supabase/schema.sql        (esquema completo)
+        b) Crear bucket Storage: product-images (público)
+        c) supabase/storage.sql       (políticas imágenes)
+        d) supabase/seed.sql          (opcional, solo demo)
+        e) supabase/make-admin.sql    (tu email admin)
+    - Si migras DB vieja sin reset: supabase/normalize-db.sql
+    - Authentication → crear usuario admin
+    - Settings → API: copiar URL y anon key
+
+[ ] 2. VARIABLES FRONTEND (build / hosting)
+    Archivo .env (NO subir a Git):
+        VITE_SUPABASE_URL=https://XXXX.supabase.co
+        VITE_SUPABASE_ANON_KEY=eyJ... o sb_publishable_...
+        VITE_WOMPI_PUBLIC_KEY=pub_prod_XXXX
+        VITE_USE_SHIPPING_API=true    (solo si Inter Rapidísimo API activa)
+
+[ ] 3. BUILD Y DEPLOY FRONTEND
+        npm install
+        npm run build
+        npm run health:db             (verificar con .env local)
+    Subir carpeta dist/ a:
+        - Cloudflare Pages, Vercel, Netlify, o servidor estático
+    Dominio: https://tu-tienda.com → usar ese dominio en WOMPI_REDIRECT_BASE
+
+[ ] 4. EDGE FUNCTIONS SUPABASE
+        npx supabase login
+        npx supabase link --project-ref TU_REF_PROYECTO
+
+    Desplegar:
+        npx supabase functions deploy interrapidisimo-quote
+        npx supabase functions deploy wompi-checkout --no-verify-jwt
+        npx supabase functions deploy wompi-webhook --no-verify-jwt
+
+[ ] 5. SECRETS SUPABASE (Edge Functions → Secrets)
+    Obligatorios pagos:
+        WOMPI_PUBLIC_KEY=pub_prod_...
+        WOMPI_INTEGRITY_SECRET=prod_integrity_...
+        WOMPI_EVENTS_SECRET=prod_events_...
+        WOMPI_REDIRECT_BASE=https://tu-tienda.com
+        SUPABASE_SERVICE_ROLE_KEY=eyJ... (service_role, solo servidor)
+
+    Opcionales envíos API:
+        SKYDROPX_API_KEY=...
+        INTER_RAPIDISIMO_TEMPLATE_ID=...   (origen Facatativá u otra ciudad)
+
+[ ] 6. WOMPI — PANEL COMERCIO
+    - Cuenta: https://comercios.wompi.co/
+    - Usar llaves PRODUCCIÓN (pub_prod_, prod_integrity_, prod_events_)
+    - Desarrolladores → Eventos → URL:
+        https://TU_REF.supabase.co/functions/v1/wompi-webhook
+    - Evento: transaction.updated
+    - Probar un pedido real pequeño
+
+[ ] 7. INTER RAPIDÍSIMO / SKYDROPX (opcional)
+    - Cuenta: https://www.skydropx.com.co/
+    - Registrar bodega/origen (ej. Facatativá) → template_id
+    - Sin API: la tienda usa cotización local (src/lib/shipping.ts)
+    - Con API: secrets arriba + VITE_USE_SHIPPING_API=true
+
+[ ] 8. VERIFICACIÓN FINAL
+    - Catálogo carga productos
+    - Admin /admin/login → productos, categorías, proveedores
+    - Checkout: departamento + municipio (Colombia completa)
+    - Pedido + pago Wompi → estado pagado (webhook)
+    - Imágenes producto suben al bucket
+
+================================================================================
+B. WOMPI — CONFIGURACIÓN DETALLADA
+================================================================================
+
+DOCUMENTACIÓN: https://docs.wompi.co/
+GUÍA EN REPO: docs/PAGOS_WOMPI.md
+
+FLUJO EN LA APP:
+  1. Cliente confirma checkout → pedido status=pendiente
+  2. Redirige a /pedido/{id}/pagar
+  3. Edge Function wompi-checkout genera firma SHA256:
+     reference + amount_in_cents + COP + integrity_secret
+  4. Formulario envía a https://checkout.wompi.co/p/
+  5. Cliente paga → redirect a /pedido/{id}?email=...&pago=wompi
+  6. Webhook wompi-webhook → status=pagado
+
+SANDBOX (pruebas):
+  - Llaves pub_test_ / test_integrity_ / test_events_
+  - VITE_WOMPI_PUBLIC_KEY=pub_test_... en .env local
+
+PRODUCCIÓN:
+  - Cambiar TODAS las llaves a prod_
+  - WOMPI_REDIRECT_BASE = URL pública HTTPS de la tienda (sin barra final)
+
+SI WOMPI NO ESTÁ CONFIGURADO:
+  - Sin VITE_WOMPI_PUBLIC_KEY el checkout solo crea pedido sin cobro en línea.
+
+================================================================================
+C. INTER RAPIDÍSIMO — CONFIGURACIÓN DETALLADA
+================================================================================
+
+DOCUMENTACIÓN EMPRESAS: https://www.interrapidisimo.com/soluciones-empresariales/
+GUÍA EN REPO: docs/PAGOS_Y_ENVIOS_COLOMBIA.md
+
+MODO LOCAL (por defecto, sin costo de API):
+  - Cotización en src/lib/shipping.ts desde Facatativá
+  - Zonas: local, sabana, Cundinamarca, ciudades principales, nacional
+  - Envío gratis pedidos tienda > $250.000 COP
+  - Productos dispatch_mode=supplier → envío $0 (proveedor envía)
+
+MODO API (Skydropx + Inter Rapidísimo):
+  1. Cuenta Skydropx, activar transportadora Inter Rapidísimo
+  2. Crear dirección de origen en panel → copiar template_id
+  3. Supabase secrets:
+        SKYDROPX_API_KEY=...
+        INTER_RAPIDISIMO_TEMPLATE_ID=...
+  4. Deploy: supabase/functions/interrapidisimo-quote
+  5. Frontend .env: VITE_USE_SHIPPING_API=true
+  6. La función usa municipio + departamento del checkout en area_level1/2
+
+ORIGEN POR DEFECTO ELUNA: Facatativá (src/lib/dispatch.ts)
+  - Productos "tienda" (store): envío calculado desde Facatativá
+  - Productos "proveedor" (supplier): sin costo envío en checkout
+
+================================================================================
+D. AGREGAR OTRA TIENDA AL CATÁLOGO (MISMO CÓDIGO, NUEVO PROYECTO)
+================================================================================
+
+Cada tienda = 1 repositorio fork O 1 rama + 1 proyecto Supabase + 1 dominio.
+
+PASOS RECOMENDADOS:
+
+1. CLONAR / FORK el repo eluna
+      git clone git@github-sniperwolf:sniperwolf2315/eluna.git mi-tienda-x
+      cd mi-tienda-x
+
+2. PERSONALIZAR MARCA (opcional)
+      - index.html título
+      - src/components Layout logo "Eluna" → nombre tienda
+      - src/lib/dispatch.ts DEFAULT_STORE_ORIGIN_CITY si cambia bodega
+      - src/lib/shipping.ts tarifas RATES si aplica
+      - README.md
+
+3. NUEVO SUPABASE (nunca compartir DB entre tiendas en producción)
+      - Ejecutar schema.sql + storage + make-admin.sql
+      - .env con nuevas VITE_SUPABASE_URL y ANON_KEY
+
+4. NUEVAS CREDENCIALES WOMPI
+      - Comercio Wompi por tienda (o subcuenta si el proveedor lo permite)
+      - Secrets en ESE proyecto Supabase
+      - WOMPI_REDIRECT_BASE = dominio de ESA tienda
+
+5. INTER RAPIDÍSIMO
+      - template_id por bodega/origen de esa tienda
+      - O solo cotización local ajustando shipping.ts
+
+6. DEPLOY
+      - Build con .env de producción de esa tienda
+      - Hosting separado (ej. tienda-x.tudominio.com)
+
+7. ADMIN
+      - Categorías, proveedores, productos por panel /admin
+      - Imágenes → bucket product-images de ESE proyecto
+
+VARIABLES QUE CAMBIAN POR TIENDA:
+  | Variable / Secret              | Por tienda |
+  |-------------------------------|------------|
+  | VITE_SUPABASE_URL             | Sí         |
+  | VITE_SUPABASE_ANON_KEY        | Sí         |
+  | VITE_WOMPI_PUBLIC_KEY         | Sí         |
+  | WOMPI_* secrets               | Sí         |
+  | WOMPI_REDIRECT_BASE           | Sí         |
+  | SKYDROPX / template_id        | Sí (origen)|
+  | VITE_USE_SHIPPING_API         | Opcional   |
+  | Código fuente (fork)          | Marca/tarifas |
+
+VARIABLES COMPARTIDAS EN EL MONOREPO/CATÁLOGO:
+  - Estructura SQL schema.sql (misma para todas)
+  - Flujo checkout, carrito, proveedores, tallas
+  - colombia-divipola.json (municipios Colombia)
+
+================================================================================
+E. COMANDOS ÚTILES
+================================================================================
+
+Desarrollo local:
+  npm run dev
+  npm run verify:db
+  npm run health:db
+
+Reorganizar DB (conserva admin, borra productos/pedidos):
+  Supabase → reset.sql → schema.sql
+
+Actualizar municipios Colombia:
+  node scripts/fetch-colombia-locations.mjs
+
+Build producción:
+  npm run build
+
+Git (rama dev):
+  git add .
+  git commit -m "mensaje"
+  git push origin dev
+
+================================================================================
+F. ARCHIVOS DE REFERENCIA EN EL REPO
+================================================================================
+
+supabase/schema.sql              Esquema único producción
+supabase/reset.sql               Solo tablas (conserva admin)
+supabase/normalize-db.sql        Parche DB existente
+supabase/README.md               Orden SQL
+docs/PAGOS_WOMPI.md              Wompi paso a paso
+docs/PAGOS_Y_ENVIOS_COLOMBIA.md  Comparativa pasarelas + envíos
+docs/PRODUCCION_Y_CATALOGO_TIENDAS.txt   Este archivo
+
+Edge Functions:
+  supabase/functions/wompi-checkout/
+  supabase/functions/wompi-webhook/
+  supabase/functions/interrapidisimo-quote/
+
+================================================================================
+G. SOPORTE / PROBLEMAS FRECUENTES
+================================================================================
+
+- "Error al cargar catálogo" → normalize-db.sql o reset+schema
+- Pedido no paga → webhook Wompi URL y WOMPI_EVENTS_SECRET
+- Carrito con IDs viejos → vaciar carrito tras reset DB
+- Checkout municipio lista fija → actualizar código (select sin size)
+- Wompi no abre → deploy wompi-checkout y secrets integridad
+
+Contacto Inter Rapidísimo comercial: soluciones empresariales en su web.
+Contacto Wompi: soporte en panel comercios.wompi.co
+
+================================================================================
+FIN
+================================================================================

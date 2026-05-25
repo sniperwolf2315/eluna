@@ -176,7 +176,8 @@ function mixedCartEstimate(
 
 export async function quoteShipping(
   destinationCity: string,
-  cartLines: ShippingCartLine[]
+  cartLines: ShippingCartLine[],
+  destinationDepartment?: string
 ): Promise<ShippingEstimate> {
   const storeLines = cartLines.filter((l) => l.dispatchMode === 'store')
   const supplierLines = cartLines.filter((l) => l.dispatchMode === 'supplier')
@@ -211,6 +212,7 @@ export async function quoteShipping(
       const { data, error } = await supabase.functions.invoke('interrapidisimo-quote', {
         body: {
           city,
+          department: destinationDepartment?.trim() || undefined,
           subtotal: storeSubtotal,
           itemCount: storeItemCount,
           weightKg: Math.max(1, Math.min(storeItemCount, 10)),

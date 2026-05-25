@@ -813,6 +813,14 @@ code {
   max-width: none;
 }
 
+.shipping-location .municipality-filter {
+  margin-bottom: 0.35rem;
+}
+
+.shipping-location select {
+  max-width: 100%;
+}
+
 .checkout-lines {
   list-style: none;
   padding: 0;

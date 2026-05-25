@@ -9,6 +9,7 @@ import { ProductDetailPage } from '@/pages/ProductDetailPage'
 import { CartPage } from '@/pages/CartPage'
 import { CheckoutPage } from '@/pages/CheckoutPage'
 import { OrderPage } from '@/pages/OrderPage'
+import { OrderPaymentPage } from '@/pages/OrderPaymentPage'
 import { AdminLoginPage } from '@/pages/admin/AdminLoginPage'
 import { AdminOrdersPage } from '@/pages/admin/AdminOrdersPage'
 import { AdminProductsPage } from '@/pages/admin/AdminProductsPage'
@@ -27,6 +28,7 @@ export default function App() {
               <Route path="productos/:slug" element={<ProductDetailPage />} />
               <Route path="carrito" element={<CartPage />} />
               <Route path="checkout" element={<CheckoutPage />} />
+              <Route path="pedido/:id/pagar" element={<OrderPaymentPage />} />
               <Route path="pedido/:id" element={<OrderPage />} />
             </Route>
 

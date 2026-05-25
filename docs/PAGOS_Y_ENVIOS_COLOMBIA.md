@@ -13,6 +13,8 @@
 
 Documentación Wompi: https://docs.wompi.co/
 
+**Integración en Eluna:** guía paso a paso en [PAGOS_WOMPI.md](./PAGOS_WOMPI.md).
+
 ## Inter Rapidísimo — cálculo de envíos
 
 ### Origen de la tienda

@@ -68,6 +68,8 @@ cp .env.example .env
 
 **Reorganizar tablas (mantiene admin y bucket):** `reset.sql` → `schema.sql`. Detalle en `supabase/README.md`.
 
+**Producción, Wompi e Inter Rapidísimo (y clonar para más tiendas):** ver `docs/PRODUCCION_Y_CATALOGO_TIENDAS.txt`.
+
 ## 4. Desarrollo local
 
 ```bash
@@ -152,7 +154,7 @@ Supabase usa Postgres estándar. Para migrar:
 
 ## Próximos pasos
 
-- [ ] Integrar **Wompi** o **Mercado Pago** en checkout
+- [x] Integrar **Wompi** en checkout (configurar llaves: `docs/PAGOS_WOMPI.md`)
 - [ ] Correo de confirmación de pedido (Supabase Edge Functions o Resend)
 - [ ] Dominio propio en Cloudflare
 - [ ] Optimizar imágenes (WebP) al subir

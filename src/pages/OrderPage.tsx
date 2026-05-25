@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { OrderStatusBadge } from '@/components/OrderStatusBadge'
 import { formatPrice } from '@/lib/format'
+import { isWompiConfigured } from '@/lib/payments'
 import { fetchOrderById } from '@/lib/orders'
 import type { Order } from '@/types/database'
 
@@ -9,6 +10,7 @@ export function OrderPage() {
   const { id } = useParams<{ id: string }>()
   const [searchParams] = useSearchParams()
   const email = searchParams.get('email') ?? undefined
+  const returnedFromWompi = searchParams.get('pago') === 'wompi'
   const [order, setOrder] = useState<Order | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -36,9 +38,29 @@ export function OrderPage() {
 
   return (
     <div className="page">
-      <h1>Pedido confirmado</h1>
+      <h1>{order.status === 'pagado' ? 'Pedido pagado' : 'Pedido registrado'}</h1>
       <p className="muted">Referencia: <code>{order.id.slice(0, 8)}…</code></p>
       <OrderStatusBadge status={order.status} />
+
+      {order.status === 'pendiente' && isWompiConfigured() && email && (
+        <div className="admin-alert" role="status">
+          {returnedFromWompi ? (
+            <p>
+              Si acabas de pagar en Wompi, el estado puede actualizarse en unos segundos. Recarga
+              esta página.
+            </p>
+          ) : (
+            <p>Este pedido está pendiente de pago.</p>
+          )}
+          <Link
+            to={`/pedido/${order.id}/pagar?email=${encodeURIComponent(email)}`}
+            className="btn btn-primary"
+            style={{ marginTop: '0.75rem' }}
+          >
+            Pagar con Wompi
+          </Link>
+        </div>
+      )}
 
       <section className="section">
         <h2>Detalle</h2>

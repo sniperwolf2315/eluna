@@ -18,6 +18,7 @@ const ORIGIN = 'Facatativá, Cundinamarca'
 
 interface QuoteBody {
   city: string
+  department?: string
   subtotal: number
   itemCount: number
   weightKg?: number
@@ -96,7 +97,7 @@ async function skydropxQuote(body: QuoteBody, templateId: string, apiKey: string
         address_to: {
           country_code: 'CO',
           postal_code: '',
-          area_level1: 'Cundinamarca',
+          area_level1: body.department?.trim() || 'Cundinamarca',
           area_level2: body.city,
           area_level3: body.city,
         },

@@ -51,6 +51,10 @@ Cuando el esquema en producción ya exista y solo necesites un cambio pequeño:
 
 Así en prod ejecutas **un solo archivo nuevo**, no toda la lista histórica.
 
+## Producción y más tiendas
+
+Guía completa en texto plano: **`docs/PRODUCCION_Y_CATALOGO_TIENDAS.txt`** (deploy, Wompi, Inter Rapidísimo, réplica por tienda).
+
 ## Verificar conexión
 
 ```bash
