@@ -13,6 +13,14 @@ const statuses: OrderStatus[] = [
   'cancelado',
 ]
 
+function formatShippingLocation(order: Order): string {
+  const municipality = order.shipping_municipality ?? order.shipping_city
+  if (order.shipping_department) {
+    return `${municipality}, ${order.shipping_department}`
+  }
+  return municipality
+}
+
 export function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
@@ -55,6 +63,7 @@ export function AdminOrdersPage() {
             <tr>
               <th>Fecha</th>
               <th>Cliente</th>
+              <th>Envío</th>
               <th>Total</th>
               <th>Estado</th>
               <th>Cambiar</th>
@@ -68,8 +77,33 @@ export function AdminOrdersPage() {
                   <strong>{order.customer_name}</strong>
                   <br />
                   <span className="muted small">{order.customer_email}</span>
+                  {order.customer_phone && (
+                    <>
+                      <br />
+                      <span className="muted small">{order.customer_phone}</span>
+                    </>
+                  )}
                 </td>
-                <td>{formatPrice(order.total)}</td>
+                <td>
+                  <strong>{formatShippingLocation(order)}</strong>
+                  <br />
+                  <span className="muted small">{order.shipping_address}</span>
+                  {order.shipping_notes && (
+                    <>
+                      <br />
+                      <span className="muted small">Notas: {order.shipping_notes}</span>
+                    </>
+                  )}
+                </td>
+                <td>
+                  {formatPrice(order.total)}
+                  {(order.shipping_cost ?? 0) > 0 && (
+                    <span className="muted small">
+                      <br />
+                      Envío {formatPrice(order.shipping_cost!)}
+                    </span>
+                  )}
+                </td>
                 <td>
                   <OrderStatusBadge status={order.status} />
                 </td>

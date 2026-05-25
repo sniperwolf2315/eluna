@@ -7,7 +7,8 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import type { CartItem } from '@/types/database'
+import { validateCartAgainstCatalog } from '@/lib/cartValidation'
+import { buildCartLineId, type CartItem } from '@/types/database'
 
 const STORAGE_KEY = 'eluna-cart'
 
@@ -15,18 +16,33 @@ interface CartContextValue {
   items: CartItem[]
   itemCount: number
   subtotal: number
-  addItem: (item: Omit<CartItem, 'quantity'>, quantity?: number) => void
-  removeItem: (productId: string) => void
-  updateQuantity: (productId: string, quantity: number) => void
+  addItem: (item: Omit<CartItem, 'quantity' | 'lineId'>, quantity?: number) => void
+  removeItem: (lineId: string) => void
+  updateQuantity: (lineId: string, quantity: number) => void
+  replaceItems: (items: CartItem[]) => void
   clearCart: () => void
+  cartNotice: string | null
+  clearCartNotice: () => void
 }
 
 const CartContext = createContext<CartContextValue | null>(null)
 
+function normalizeCartItem(raw: CartItem): CartItem {
+  const variantId = raw.variantId ?? null
+  const lineId = raw.lineId ?? buildCartLineId(raw.productId, variantId)
+  return {
+    ...raw,
+    lineId,
+    variantId,
+    dispatchMode: raw.dispatchMode ?? 'store',
+  }
+}
+
 function loadCart(): CartItem[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    return raw ? (JSON.parse(raw) as CartItem[]) : []
+    const parsed = raw ? (JSON.parse(raw) as CartItem[]) : []
+    return parsed.map(normalizeCartItem)
   } catch {
     return []
   }
@@ -34,36 +50,63 @@ function loadCart(): CartItem[] {
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>(loadCart)
+  const [cartNotice, setCartNotice] = useState<string | null>(null)
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items))
   }, [items])
 
+  useEffect(() => {
+    if (items.length === 0) return
+    let cancelled = false
+    validateCartAgainstCatalog(items)
+      .then(({ valid, removedNames }) => {
+        if (cancelled) return
+        if (removedNames.length === 0) return
+        setItems(valid)
+        setCartNotice(
+          `Se quitaron del carrito productos que ya no existen (IDs antiguos tras cambios en la tienda): ${removedNames.join(', ')}.`
+        )
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const addItem = useCallback(
-    (item: Omit<CartItem, 'quantity'>, quantity = 1) => {
+    (item: Omit<CartItem, 'quantity' | 'lineId'>, quantity = 1) => {
+      const lineId = buildCartLineId(item.productId, item.variantId ?? null)
       setItems((prev) => {
-        const existing = prev.find((i) => i.productId === item.productId)
+        const existing = prev.find((i) => i.lineId === lineId)
         if (existing) {
           const nextQty = Math.min(existing.quantity + quantity, item.stock)
           return prev.map((i) =>
-            i.productId === item.productId ? { ...i, quantity: nextQty } : i
+            i.lineId === lineId ? { ...i, quantity: nextQty } : i
           )
         }
-        return [...prev, { ...item, quantity: Math.min(quantity, item.stock) }]
+        return [
+          ...prev,
+          {
+            ...item,
+            lineId,
+            quantity: Math.min(quantity, item.stock),
+          },
+        ]
       })
     },
     []
   )
 
-  const removeItem = useCallback((productId: string) => {
-    setItems((prev) => prev.filter((i) => i.productId !== productId))
+  const removeItem = useCallback((lineId: string) => {
+    setItems((prev) => prev.filter((i) => i.lineId !== lineId))
   }, [])
 
-  const updateQuantity = useCallback((productId: string, quantity: number) => {
+  const updateQuantity = useCallback((lineId: string, quantity: number) => {
     setItems((prev) =>
       prev
         .map((i) => {
-          if (i.productId !== productId) return i
+          if (i.lineId !== lineId) return i
           if (quantity <= 0) return null
           return { ...i, quantity: Math.min(quantity, i.stock) }
         })
@@ -71,7 +114,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     )
   }, [])
 
+  const replaceItems = useCallback((next: CartItem[]) => setItems(next), [])
+
   const clearCart = useCallback(() => setItems([]), [])
+
+  const clearCartNotice = useCallback(() => setCartNotice(null), [])
 
   const itemCount = useMemo(
     () => items.reduce((sum, i) => sum + i.quantity, 0),
@@ -91,9 +138,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
       addItem,
       removeItem,
       updateQuantity,
+      replaceItems,
       clearCart,
+      cartNotice,
+      clearCartNotice,
     }),
-    [items, itemCount, subtotal, addItem, removeItem, updateQuantity, clearCart]
+    [
+      items,
+      itemCount,
+      subtotal,
+      addItem,
+      removeItem,
+      updateQuantity,
+      replaceItems,
+      clearCart,
+      cartNotice,
+      clearCartNotice,
+    ]
   )
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>

@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { SizeVariantEditor } from '@/components/SizeVariantEditor'
 import { formatPrice } from '@/lib/format'
 import {
   createProduct,
@@ -7,8 +9,19 @@ import {
   fetchCategories,
   updateProduct,
   uploadProductImage,
+  variantsFromProduct,
+  type VariantInput,
 } from '@/lib/admin'
-import { getPrimaryImage } from '@/lib/products'
+import { fetchSuppliers } from '@/lib/suppliers'
+import { DISPATCH_OPTIONS, dispatchModeLabel } from '@/lib/dispatch'
+import {
+  buildDefaultVariants,
+  formatSizeScheme,
+  SIZE_SCHEME_OPTIONS,
+  type SizeScheme,
+} from '@/lib/sizes'
+import type { Category, DispatchMode, Supplier } from '@/types/database'
+import { getAvailableStock, getPrimaryImage } from '@/lib/products'
 import type { Product } from '@/types/database'
 
 const emptyProduct = {
@@ -18,43 +31,84 @@ const emptyProduct = {
   stock: '0',
   categoryId: '',
   isActive: true,
+  sizeScheme: 'none' as SizeScheme,
+  dispatchMode: 'store' as DispatchMode,
+  supplierId: '',
 }
 
 export function AdminProductsPage() {
   const [products, setProducts] = useState<Product[]>([])
-  const [categories, setCategories] = useState<{ id: string; name: string }[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
+  const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState(emptyProduct)
+  const [variantRows, setVariantRows] = useState<VariantInput[]>([])
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [filterCategory, setFilterCategory] = useState('')
 
-  function load() {
-    Promise.all([fetchAdminProducts(), fetchCategories()])
-      .then(([prods, cats]) => {
-        setProducts(prods)
-        setCategories(cats)
-        if (cats[0] && !form.categoryId) setForm((f) => ({ ...f, categoryId: cats[0].id }))
-      })
-      .finally(() => setLoading(false))
+  const usesSizes = form.sizeScheme !== 'none'
+  const usesSupplier = form.dispatchMode === 'supplier'
+  const activeSuppliers = suppliers.filter((s) => s.is_active)
+
+  function defaultCategoryId(cats: Category[]) {
+    return cats[0]?.id ?? ''
+  }
+
+  async function load() {
+    setLoading(true)
+    setLoadError(null)
+
+    try {
+      const cats = await fetchCategories()
+      setCategories(cats)
+      setForm((f) => ({
+        ...f,
+        categoryId: f.categoryId || defaultCategoryId(cats),
+      }))
+    } catch {
+      setCategories([])
+      setLoadError('No se pudieron cargar las categorías.')
+    }
+
+    try {
+      setSuppliers(await fetchSuppliers())
+    } catch {
+      setSuppliers([])
+    }
+
+    try {
+      setProducts(await fetchAdminProducts())
+    } catch {
+      setLoadError((prev) => prev ?? 'No se pudieron cargar los productos.')
+      setProducts([])
+    }
+
+    setLoading(false)
   }
 
   useEffect(() => {
     load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   function resetForm() {
     setEditingId(null)
-    setForm({ ...emptyProduct, categoryId: categories[0]?.id ?? '' })
+    setForm({
+      ...emptyProduct,
+      categoryId: defaultCategoryId(categories),
+      supplierId: activeSuppliers[0]?.id ?? '',
+    })
+    setVariantRows([])
     setImageFile(null)
     setShowForm(false)
   }
 
   function startEdit(p: Product) {
     setEditingId(p.id)
+    const scheme = (p.size_scheme ?? 'none') as SizeScheme
     setForm({
       name: p.name,
       description: p.description ?? '',
@@ -62,22 +116,49 @@ export function AdminProductsPage() {
       stock: String(p.stock),
       categoryId: p.category_id ?? '',
       isActive: p.is_active,
+      sizeScheme: scheme,
+      dispatchMode: (p.dispatch_mode ?? 'store') as DispatchMode,
+      supplierId: p.supplier_id ?? '',
     })
+    setVariantRows(scheme === 'none' ? [] : variantsFromProduct(p))
     setImageFile(null)
     setShowForm(true)
   }
 
+  function handleSchemeChange(scheme: SizeScheme) {
+    setForm((f) => ({ ...f, sizeScheme: scheme }))
+    setVariantRows(scheme === 'none' ? [] : buildDefaultVariants(scheme))
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+
+    if (!form.categoryId) {
+      alert('Selecciona una categoría.')
+      return
+    }
+    if (usesSupplier && !form.supplierId) {
+      alert('Selecciona un proveedor.')
+      return
+    }
+    if (usesSizes && !variantRows.some((v) => v.enabled && v.stock > 0)) {
+      alert('Activa al menos una talla con stock mayor a 0.')
+      return
+    }
+
     setSubmitting(true)
     try {
       const input = {
         name: form.name,
         description: form.description,
         price: Number(form.price),
-        stock: Number(form.stock),
-        categoryId: form.categoryId || null,
+        stock: usesSizes ? 0 : Number(form.stock),
+        categoryId: form.categoryId,
         isActive: form.isActive,
+        sizeScheme: form.sizeScheme,
+        dispatchMode: form.dispatchMode,
+        supplierId: usesSupplier ? form.supplierId : null,
+        variants: usesSizes ? variantRows : undefined,
       }
 
       if (editingId) {
@@ -90,7 +171,7 @@ export function AdminProductsPage() {
       resetForm()
       load()
     } catch {
-      alert('Error al guardar producto.')
+      alert('Error al guardar. Ejecuta supabase/schema.sql (ver supabase/README.md).')
     } finally {
       setSubmitting(false)
     }
@@ -124,10 +205,20 @@ export function AdminProductsPage() {
               setShowForm(true)
             }
           }}
+          disabled={loading || categories.length === 0}
         >
           {showForm && !editingId ? 'Cancelar' : '+ Nuevo producto'}
         </button>
       </div>
+
+      {loadError && <p className="error-text">{loadError}</p>}
+
+      {!loading && categories.length === 0 && !loadError && (
+        <p className="error-text">
+          Primero crea al menos una categoría en{' '}
+          <Link to="/admin/categorias">Categorías</Link>.
+        </p>
+      )}
 
       {categories.length > 0 && (
         <div className="admin-toolbar">
@@ -148,9 +239,25 @@ export function AdminProductsPage() {
         </div>
       )}
 
-      {showForm && (
+      {showForm && categories.length > 0 && (
         <form className="form admin-form admin-form-wide" onSubmit={handleSubmit}>
           <h2>{editingId ? 'Editar producto' : 'Nuevo producto'}</h2>
+
+          <label>
+            Categoría *
+            <select
+              required
+              value={form.categoryId || defaultCategoryId(categories)}
+              onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
+            >
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <label>
             Nombre *
             <input
@@ -178,31 +285,98 @@ export function AdminProductsPage() {
                 onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
               />
             </label>
-            <label>
-              Stock *
-              <input
-                type="number"
-                required
-                min={0}
-                value={form.stock}
-                onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
-              />
-            </label>
+            {!usesSizes && (
+              <label>
+                Stock *
+                <input
+                  type="number"
+                  required
+                  min={0}
+                  value={form.stock}
+                  onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
+                />
+              </label>
+            )}
           </div>
+
+          <fieldset className="dispatch-fieldset">
+            <legend>Despacho</legend>
+            {DISPATCH_OPTIONS.map((opt) => (
+              <label key={opt.value} className="radio-card">
+                <input
+                  type="radio"
+                  name="dispatchMode"
+                  value={opt.value}
+                  checked={form.dispatchMode === opt.value}
+                  onChange={() =>
+                    setForm((f) => ({
+                      ...f,
+                      dispatchMode: opt.value,
+                      supplierId:
+                        opt.value === 'supplier'
+                          ? f.supplierId || activeSuppliers[0]?.id || ''
+                          : '',
+                    }))
+                  }
+                />
+                <span>
+                  <strong>{opt.label}</strong>
+                  <span className="muted small block">{opt.hint}</span>
+                </span>
+              </label>
+            ))}
+
+            {usesSupplier && (
+              <label>
+                Proveedor *
+                {activeSuppliers.length === 0 ? (
+                  <p className="error-text small">
+                    No hay proveedores.{' '}
+                    <Link to="/admin/proveedores">Crear proveedor</Link>
+                  </p>
+                ) : (
+                  <select
+                    required
+                    value={form.supplierId}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, supplierId: e.target.value }))
+                    }
+                  >
+                    <option value="" disabled>
+                      Selecciona proveedor
+                    </option>
+                    {activeSuppliers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} — {s.city}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </label>
+            )}
+          </fieldset>
+
           <label>
-            Categoría
+            Tipo de tallas
             <select
-              value={form.categoryId}
-              onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
+              value={form.sizeScheme}
+              onChange={(e) => handleSchemeChange(e.target.value as SizeScheme)}
             >
-              <option value="">Sin categoría</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
+              {SIZE_SCHEME_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
                 </option>
               ))}
             </select>
           </label>
+          {usesSizes && (
+            <SizeVariantEditor
+              scheme={form.sizeScheme}
+              variants={variantRows}
+              onChange={setVariantRows}
+            />
+          )}
+
           <label className="checkbox-label">
             <input
               type="checkbox"
@@ -235,13 +409,27 @@ export function AdminProductsPage() {
       <div className="admin-product-list">
         {filtered.map((p) => {
           const img = getPrimaryImage(p)
+          const stock = getAvailableStock(p)
           return (
             <article key={p.id} className="admin-card admin-card-row">
-              {img ? <img src={img} alt="" className="admin-card-thumb" /> : <div className="admin-card-thumb placeholder" />}
+              {img ? (
+                <img src={img} alt="" className="admin-card-thumb" />
+              ) : (
+                <div className="admin-card-thumb placeholder" />
+              )}
               <div className="admin-card-body">
                 <h3>{p.name}</h3>
                 <p className="muted small">
-                  {p.categories?.name ?? 'Sin categoría'} · {formatPrice(p.price)} · Stock {p.stock}
+                  {p.categories?.name ?? '—'} · {formatPrice(p.price)} · Stock {stock}
+                  {p.size_scheme && p.size_scheme !== 'none'
+                    ? ` · ${formatSizeScheme(p.size_scheme)}`
+                    : ''}{' '}
+                  · {dispatchModeLabel(p.dispatch_mode ?? 'store')}
+                  {p.suppliers
+                    ? ` · ${p.suppliers.name} (${p.suppliers.city})`
+                    : p.origin_city
+                      ? ` · ${p.origin_city}`
+                      : ''}
                 </p>
                 {!p.is_active && <span className="tag tag-muted">Oculto</span>}
               </div>

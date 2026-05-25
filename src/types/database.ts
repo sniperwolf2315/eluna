@@ -13,6 +13,29 @@ export interface Category {
   created_at: string
 }
 
+export interface Supplier {
+  id: string
+  name: string
+  city: string
+  phone: string | null
+  email: string | null
+  notes: string | null
+  is_active: boolean
+  created_at: string
+}
+
+export type SizeScheme = 'none' | 'nino' | 'adulto'
+export type DispatchMode = 'store' | 'supplier'
+
+export interface ProductVariant {
+  id: string
+  product_id: string
+  size_label: string
+  stock: number
+  sort_order: number
+  created_at: string
+}
+
 export interface Product {
   id: string
   category_id: string | null
@@ -21,11 +44,17 @@ export interface Product {
   description: string | null
   price: number
   stock: number
+  size_scheme: SizeScheme
+  dispatch_mode: DispatchMode
+  origin_city: string | null
+  supplier_id: string | null
   is_active: boolean
   created_at: string
   updated_at: string
   product_images?: ProductImage[]
+  product_variants?: ProductVariant[]
   categories?: Category | null
+  suppliers?: Supplier | null
 }
 
 export interface ProductImage {
@@ -54,6 +83,8 @@ export interface Order {
   customer_email: string
   customer_phone: string | null
   shipping_address: string
+  shipping_department?: string
+  shipping_municipality?: string
   shipping_city: string
   shipping_notes: string | null
   subtotal: number
@@ -71,6 +102,8 @@ export interface OrderItem {
   id: string
   order_id: string
   product_id: string | null
+  variant_id: string | null
+  size_label: string | null
   product_name: string
   unit_price: number
   quantity: number
@@ -78,7 +111,11 @@ export interface OrderItem {
 }
 
 export interface CartItem {
+  lineId: string
   productId: string
+  variantId: string | null
+  sizeLabel: string | null
+  dispatchMode: DispatchMode
   name: string
   slug: string
   price: number
@@ -87,11 +124,22 @@ export interface CartItem {
   stock: number
 }
 
+export interface ShippingCartLine {
+  dispatchMode: DispatchMode
+  quantity: number
+  price: number
+}
+
+export function buildCartLineId(productId: string, variantId: string | null): string {
+  return variantId ? `${productId}:${variantId}` : productId
+}
+
 export interface CheckoutForm {
   customerName: string
   customerEmail: string
   customerPhone: string
   shippingAddress: string
-  shippingCity: string
+  shippingDepartment: string
+  shippingMunicipality: string
   shippingNotes: string
 }

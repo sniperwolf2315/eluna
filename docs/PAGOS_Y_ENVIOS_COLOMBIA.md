@@ -15,16 +15,40 @@ Documentación Wompi: https://docs.wompi.co/
 
 ## Inter Rapidísimo — cálculo de envíos
 
-### Hoy en Eluna (estimado)
+### Origen de la tienda
 
-El archivo `src/lib/shipping.ts` calcula un **envío estimado** según ciudad y cantidad de productos:
+**Facatativá, Cundinamarca** (tienda física Eluna). Las tarifas locales son más bajas en:
 
-- Ciudades principales: desde ~$12.000 COP
-- Resto del país: ~$18.000 COP
-- Zonas remotas: ~$25.000 COP
-- Pedidos mayores a $250.000: envío gratis (configurable en código)
+- Facatativá y alrededores
+- Sabana Centro (Bogotá, Soacha, Chía, Mosquera, etc.)
+- Resto de Cundinamarca
+- Ciudades principales y nacional
 
-Esto es una **referencia** para el checkout, no sustituye la cotización oficial.
+Lógica en `src/lib/shipping.ts`.
+
+### Hoy en Eluna (estimado local)
+
+| Zona desde Facatativá | Desde (referencia) |
+|----------------------|-------------------|
+| Facatativá (local) | ~$7.500 |
+| Sabana / Bogotá | ~$9.500 |
+| Cundinamarca cercana | ~$11.000 |
+| Ciudad principal | ~$14.000 |
+| Resto del país | ~$18.500 |
+| Pedidos > $250.000 | Gratis |
+
+### API Inter Rapidísimo (Skydropx)
+
+1. Cuenta en [Skydropx](https://www.skydropx.com.co/) y activar Inter Rapidísimo
+2. Registrar dirección de origen en **Facatativá** → obtener `template_id` (validación ~2 días hábiles)
+3. Desplegar Edge Function:
+
+```bash
+supabase functions deploy interrapidisimo-quote --project-ref TU_REF
+supabase secrets set SKYDROPX_API_KEY=xxx INTER_RAPIDISIMO_TEMPLATE_ID=xxx
+```
+
+4. En `.env`: `VITE_USE_SHIPPING_API=true`
 
 ### Cotización real con API
 

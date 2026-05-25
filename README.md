@@ -22,9 +22,12 @@ ELUNA/
 │   ├── pages/          # Tienda pública
 │   └── pages/admin/    # Panel administrador
 ├── supabase/
-│   ├── schema.sql      # Base de datos completa
+│   ├── reset.sql       # Borrar todo (solo dev)
+│   ├── schema.sql      # Esquema completo (prod y dev)
 │   ├── storage.sql     # Políticas del bucket de imágenes
-│   └── make-admin.sql  # Promover usuario a admin
+│   ├── seed.sql        # Datos demo (opcional)
+│   ├── make-admin.sql  # Promover usuario a admin
+│   └── README.md       # Orden de ejecución y migraciones
 ├── public/
 └── .env.example
 ```
@@ -45,10 +48,11 @@ npm install
 ## 2. Configurar Supabase
 
 1. Crea un proyecto en [supabase.com](https://supabase.com).
-2. Ve a **SQL Editor** y ejecuta el contenido de `supabase/schema.sql`.
+2. Ve a **SQL Editor** y ejecuta **`supabase/schema.sql`** (un solo archivo con todo el esquema).
 3. Ve a **Storage** → crea un bucket llamado `product-images` (marca **Public bucket**).
-4. Ejecuta `supabase/storage.sql` en el SQL Editor.
-5. En **Project Settings → API**, copia:
+4. Ejecuta **`supabase/storage.sql`** en el SQL Editor.
+5. Opcional: **`supabase/seed.sql`** (producto y categorías de prueba).
+6. En **Project Settings → API**, copia:
    - Project URL → `VITE_SUPABASE_URL`
    - `anon` `public` key → `VITE_SUPABASE_ANON_KEY`
 
@@ -61,6 +65,8 @@ cp .env.example .env
 
 1. **Authentication → Users → Add user** (email + contraseña).
 2. Ejecuta `supabase/make-admin.sql` cambiando el email por el tuyo.
+
+**Reorganizar tablas (mantiene admin y bucket):** `reset.sql` → `schema.sql`. Detalle en `supabase/README.md`.
 
 ## 4. Desarrollo local
 

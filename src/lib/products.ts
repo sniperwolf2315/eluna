@@ -1,18 +1,55 @@
 import { supabase } from '@/lib/supabase'
+import type { ProductSort } from '@/types/catalog'
 import type { Product } from '@/types/database'
 
-const productSelect = `
+const productSelectBase = `
   *,
   product_images ( id, url, alt_text, sort_order, is_primary ),
   categories ( id, name, slug )
 `
 
-export async function fetchActiveProducts(categorySlug?: string | null): Promise<Product[]> {
-  let query = supabase
-    .from('products')
-    .select(productSelect)
-    .eq('is_active', true)
-    .order('created_at', { ascending: false })
+const productSelectWithVariants = `${productSelectBase.trim()},
+  product_variants ( id, product_id, size_label, stock, sort_order )
+`
+
+export function productHasSizes(product: Product): boolean {
+  const scheme = product.size_scheme ?? 'none'
+  return scheme !== 'none' && (product.product_variants?.length ?? 0) > 0
+}
+
+export function getAvailableStock(product: Product): number {
+  if (productHasSizes(product)) {
+    return (product.product_variants ?? []).reduce((s, v) => s + v.stock, 0)
+  }
+  return product.stock
+}
+
+async function runProductQuery(
+  categoryId: string | null,
+  sort: ProductSort
+): Promise<Product[]> {
+  const build = (select: string) => {
+    let q = supabase.from('products').select(select).eq('is_active', true)
+    if (sort === 'precio-asc') q = q.order('price', { ascending: true })
+    else if (sort === 'precio-desc') q = q.order('price', { ascending: false })
+    else q = q.order('created_at', { ascending: false })
+    if (categoryId) q = q.eq('category_id', categoryId)
+    return q
+  }
+
+  const { data, error } = await build(productSelectWithVariants)
+  if (!error) return (data ?? []) as unknown as Product[]
+
+  const { data: fallback, error: fallbackError } = await build(productSelectBase)
+  if (fallbackError) throw fallbackError
+  return (fallback ?? []) as unknown as Product[]
+}
+
+export async function fetchActiveProducts(
+  categorySlug?: string | null,
+  sort: ProductSort = 'recientes'
+): Promise<Product[]> {
+  let categoryId: string | null = null
 
   if (categorySlug) {
     const { data: cat, error: catError } = await supabase
@@ -23,24 +60,31 @@ export async function fetchActiveProducts(categorySlug?: string | null): Promise
 
     if (catError) throw catError
     if (!cat) return []
-    query = query.eq('category_id', cat.id)
+    categoryId = cat.id
   }
 
-  const { data, error } = await query
-  if (error) throw error
-  return (data ?? []) as Product[]
+  return runProductQuery(categoryId, sort)
 }
 
 export async function fetchProductBySlug(slug: string): Promise<Product | null> {
   const { data, error } = await supabase
     .from('products')
-    .select(productSelect)
+    .select(productSelectWithVariants)
     .eq('slug', slug)
     .eq('is_active', true)
     .maybeSingle()
 
-  if (error) throw error
-  return data as Product | null
+  if (!error) return data as Product | null
+
+  const { data: fallback, error: fallbackError } = await supabase
+    .from('products')
+    .select(productSelectBase)
+    .eq('slug', slug)
+    .eq('is_active', true)
+    .maybeSingle()
+
+  if (fallbackError) throw fallbackError
+  return fallback as Product | null
 }
 
 export function getPrimaryImage(product: Product): string | null {

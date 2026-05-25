@@ -1,17 +1,48 @@
 import { supabase } from '@/lib/supabase'
 import { slugify } from '@/lib/format'
-import type { Category, OrderStatus, Product } from '@/types/database'
+import { DEFAULT_STORE_ORIGIN_CITY } from '@/lib/dispatch'
+import { getSizesForScheme, type SizeScheme } from '@/lib/sizes'
+import type { Category, DispatchMode, OrderStatus, Product } from '@/types/database'
 
-const productSelect = `*, product_images ( * ), categories ( * )`
+const productSelectBase = `*, product_images ( * ), product_variants ( * ), categories ( * )`
+const productSelectWithSuppliers = `${productSelectBase}, suppliers ( * )`
+
+async function resolveOriginCity(
+  dispatchMode: DispatchMode,
+  supplierId: string | null
+): Promise<string | null> {
+  if (dispatchMode === 'store') return DEFAULT_STORE_ORIGIN_CITY
+  if (!supplierId) return null
+  const { data, error } = await supabase
+    .from('suppliers')
+    .select('city')
+    .eq('id', supplierId)
+    .single()
+  if (error) throw error
+  return data?.city ?? null
+}
+
+export interface VariantInput {
+  sizeLabel: string
+  stock: number
+  enabled: boolean
+}
 
 export async function fetchAdminProducts(): Promise<Product[]> {
   const { data, error } = await supabase
     .from('products')
-    .select(productSelect)
+    .select(productSelectWithSuppliers)
     .order('created_at', { ascending: false })
 
-  if (error) throw error
-  return (data ?? []) as Product[]
+  if (!error) return (data ?? []) as Product[]
+
+  const { data: fallback, error: fallbackError } = await supabase
+    .from('products')
+    .select(productSelectBase)
+    .order('created_at', { ascending: false })
+
+  if (fallbackError) throw fallbackError
+  return (fallback ?? []) as Product[]
 }
 
 export interface ProductInput {
@@ -19,12 +50,17 @@ export interface ProductInput {
   description: string
   price: number
   stock: number
-  categoryId: string | null
+  categoryId: string
   isActive: boolean
+  sizeScheme: SizeScheme
+  dispatchMode: DispatchMode
+  supplierId: string | null
+  variants?: VariantInput[]
 }
 
 export async function createProduct(input: ProductInput): Promise<Product> {
   const slug = slugify(input.name)
+  const originCity = await resolveOriginCity(input.dispatchMode, input.supplierId)
   const { data, error } = await supabase
     .from('products')
     .insert({
@@ -32,15 +68,25 @@ export async function createProduct(input: ProductInput): Promise<Product> {
       slug,
       description: input.description || null,
       price: input.price,
-      stock: input.stock,
+      stock: input.sizeScheme === 'none' ? input.stock : 0,
+      size_scheme: input.sizeScheme,
+      dispatch_mode: input.dispatchMode,
+      supplier_id: input.dispatchMode === 'supplier' ? input.supplierId : null,
+      origin_city: originCity,
       category_id: input.categoryId,
       is_active: input.isActive,
     })
-    .select(productSelect)
+    .select(productSelectWithSuppliers)
     .single()
 
   if (error) throw error
-  return data as Product
+  const product = data as Product
+
+  if (input.sizeScheme !== 'none' && input.variants?.length) {
+    await saveProductVariants(product.id, input.sizeScheme, input.variants)
+  }
+
+  return (await fetchProductById(product.id)) ?? product
 }
 
 export async function updateProduct(
@@ -57,9 +103,111 @@ export async function updateProduct(
   if (input.stock !== undefined) payload.stock = input.stock
   if (input.categoryId !== undefined) payload.category_id = input.categoryId
   if (input.isActive !== undefined) payload.is_active = input.isActive
+  if (input.sizeScheme !== undefined) {
+    payload.size_scheme = input.sizeScheme
+    if (input.sizeScheme !== 'none') payload.stock = 0
+  }
+  if (input.dispatchMode !== undefined || input.supplierId !== undefined) {
+    const { data: current } = await supabase
+      .from('products')
+      .select('dispatch_mode, supplier_id')
+      .eq('id', id)
+      .single()
+
+    const dispatchMode = (input.dispatchMode ??
+      current?.dispatch_mode ??
+      'store') as DispatchMode
+    const supplierId =
+      input.supplierId !== undefined ? input.supplierId : current?.supplier_id ?? null
+
+    payload.dispatch_mode = dispatchMode
+    if (dispatchMode === 'store') {
+      payload.supplier_id = null
+      payload.origin_city = DEFAULT_STORE_ORIGIN_CITY
+    } else {
+      payload.supplier_id = supplierId
+      payload.origin_city = await resolveOriginCity('supplier', supplierId)
+    }
+  }
 
   const { error } = await supabase.from('products').update(payload).eq('id', id)
   if (error) throw error
+
+  if (input.sizeScheme !== undefined && input.sizeScheme !== 'none' && input.variants) {
+    await saveProductVariants(id, input.sizeScheme, input.variants)
+  } else if (input.sizeScheme === 'none') {
+    await supabase.from('product_variants').delete().eq('product_id', id)
+  } else if (input.variants && input.variants.length > 0) {
+    const { data: p } = await supabase.from('products').select('size_scheme').eq('id', id).single()
+    if (p?.size_scheme && p.size_scheme !== 'none') {
+      await saveProductVariants(id, p.size_scheme as SizeScheme, input.variants)
+    }
+  }
+}
+
+export async function fetchProductById(id: string): Promise<Product | null> {
+  const { data, error } = await supabase
+    .from('products')
+    .select(productSelectWithSuppliers)
+    .eq('id', id)
+    .maybeSingle()
+
+  if (!error) return data as Product | null
+
+  const { data: fallback, error: fallbackError } = await supabase
+    .from('products')
+    .select(productSelectBase)
+    .eq('id', id)
+    .maybeSingle()
+
+  if (fallbackError) throw fallbackError
+  return fallback as Product | null
+}
+
+export async function saveProductVariants(
+  productId: string,
+  scheme: SizeScheme,
+  variants: VariantInput[]
+): Promise<void> {
+  const { error: delError } = await supabase
+    .from('product_variants')
+    .delete()
+    .eq('product_id', productId)
+
+  if (delError) throw delError
+
+  const order = [...getSizesForScheme(scheme)]
+  const rows = variants
+    .filter((v) => v.enabled)
+    .map((v) => ({
+      product_id: productId,
+      size_label: v.sizeLabel,
+      stock: v.stock,
+      sort_order: Math.max(0, order.indexOf(v.sizeLabel)),
+    }))
+
+  if (rows.length === 0) return
+
+  const { error } = await supabase.from('product_variants').insert(rows)
+  if (error) throw error
+}
+
+export function variantsFromProduct(product: Product): VariantInput[] {
+  const scheme = product.size_scheme ?? 'none'
+  if (scheme === 'none') return []
+
+  const existing = new Map(
+    (product.product_variants ?? []).map((v) => [v.size_label, v])
+  )
+
+  return getSizesForScheme(scheme).map((label) => {
+    const v = existing.get(label)
+    return {
+      sizeLabel: label,
+      stock: v?.stock ?? 0,
+      enabled: v !== undefined,
+    }
+  })
 }
 
 export async function deleteProduct(id: string): Promise<void> {

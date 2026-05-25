@@ -59,7 +59,12 @@ export function OrderPage() {
       <section className="section">
         <h2>Envío</h2>
         <p>{order.customer_name}</p>
-        <p>{order.shipping_address}, {order.shipping_city}</p>
+        <p>
+          {order.shipping_address}
+          <br />
+          {order.shipping_municipality ?? order.shipping_city}
+          {order.shipping_department ? `, ${order.shipping_department}` : ''}
+        </p>
         <p>{order.customer_email}</p>
       </section>
 

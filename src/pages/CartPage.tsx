@@ -3,7 +3,8 @@ import { useCart } from '@/context/CartContext'
 import { formatPrice } from '@/lib/format'
 
 export function CartPage() {
-  const { items, subtotal, updateQuantity, removeItem, clearCart } = useCart()
+  const { items, subtotal, updateQuantity, removeItem, clearCart, cartNotice, clearCartNotice } =
+    useCart()
 
   if (items.length === 0) {
     return (
@@ -20,11 +21,22 @@ export function CartPage() {
   return (
     <div className="page">
       <h1>Carrito</h1>
+      {cartNotice && (
+        <p className="admin-alert" role="status">
+          {cartNotice}
+          <button type="button" className="btn btn-ghost small" onClick={clearCartNotice}>
+            Entendido
+          </button>
+        </p>
+      )}
       <ul className="cart-list">
         {items.map((item) => (
-          <li key={item.productId} className="cart-item">
+          <li key={item.lineId} className="cart-item">
             <div className="cart-item-info">
               <Link to={`/productos/${item.slug}`}>{item.name}</Link>
+              {item.sizeLabel && (
+                <p className="cart-item-size">Talla: <strong>{item.sizeLabel}</strong></p>
+              )}
               <p>{formatPrice(item.price)} c/u</p>
             </div>
             <div className="cart-item-actions">
@@ -34,13 +46,13 @@ export function CartPage() {
                 max={item.stock}
                 value={item.quantity}
                 onChange={(e) =>
-                  updateQuantity(item.productId, Number(e.target.value))
+                  updateQuantity(item.lineId, Number(e.target.value))
                 }
               />
               <button
                 type="button"
                 className="btn btn-ghost"
-                onClick={() => removeItem(item.productId)}
+                onClick={() => removeItem(item.lineId)}
               >
                 Quitar
               </button>

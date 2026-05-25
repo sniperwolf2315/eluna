@@ -1,8 +1,6 @@
-/**
- * Estimación de envío (referencia Inter Rapidísimo / zonas Colombia).
- * Sustituir por API oficial cuando tengas credenciales de negocio:
- * https://www.interrapidisimo.com/soluciones-empresariales/
- */
+import { supabase, isSupabaseConfigured } from '@/lib/supabase'
+import { DEFAULT_STORE_ORIGIN_CITY } from '@/lib/dispatch'
+import type { ShippingCartLine } from '@/types/database'
 
 export type ShippingCarrier = 'inter_rapidisimo' | 'otro' | 'recogida'
 
@@ -11,23 +9,10 @@ export interface ShippingEstimate {
   carrier: ShippingCarrier
   label: string
   etaDays: string
+  source: 'api' | 'local'
+  /** Solo uso interno; no mostrar al cliente */
+  originCity?: string
 }
-
-/** Ciudades principales — tarifa base más baja (simulada) */
-const MAJOR_CITIES = new Set(
-  [
-    'bogota',
-    'bogotá',
-    'medellin',
-    'medellín',
-    'cali',
-    'barranquilla',
-    'bucaramanga',
-    'cartagena',
-    'pereira',
-    'manizales',
-  ].map((c) => normalizeCity(c))
-)
 
 function normalizeCity(city: string): string {
   return city
@@ -37,48 +22,215 @@ function normalizeCity(city: string): string {
     .replace(/[\u0300-\u036f]/g, '')
 }
 
-/** Tarifas referencia COP (ajusta en admin o variables de entorno después) */
+const LOCAL_CITIES = new Set(['facatativa'])
+
+const SABANA_BOGOTA = new Set([
+  'bogota',
+  'soacha',
+  'chia',
+  'mosquera',
+  'funza',
+  'madrid',
+  'zipacon',
+  'cajica',
+  'zipaquira',
+  'la calera',
+  'sopo',
+  'cota',
+  'sibate',
+])
+
+const CUNDINAMARCA_NEAR = new Set([
+  'fusagasuga',
+  'silvania',
+  'pacho',
+  'girardot',
+  'la mesa',
+])
+
+const MAJOR_CITIES = new Set([
+  'medellin',
+  'cali',
+  'barranquilla',
+  'bucaramanga',
+  'cartagena',
+  'pereira',
+  'manizales',
+])
+
 const RATES = {
-  major: 12000,
-  national: 18000,
-  remote: 25000,
+  local: 7500,
+  sabana: 9500,
+  cundinamarca: 11000,
+  major: 14000,
+  national: 18500,
+  remote: 28000,
+  extraPerItem: 2500,
   freeFromSubtotal: 250000,
 }
 
-export function estimateShipping(
-  city: string,
-  subtotal: number,
-  itemCount: number
+type Zone = 'local' | 'sabana' | 'cundinamarca' | 'major' | 'national' | 'remote'
+
+function resolveZone(city: string): Zone {
+  const n = normalizeCity(city)
+  if (!n) return 'national'
+  if (LOCAL_CITIES.has(n) || n.includes('facatativa')) return 'local'
+  if (SABANA_BOGOTA.has(n)) return 'sabana'
+  if (CUNDINAMARCA_NEAR.has(n)) return 'cundinamarca'
+  if (MAJOR_CITIES.has(n)) return 'major'
+  if (
+    n.includes('san andres') ||
+    n.includes('leticia') ||
+    n.includes('inirida')
+  ) {
+    return 'remote'
+  }
+  return 'national'
+}
+
+function zoneEta(zone: Zone): string {
+  switch (zone) {
+    case 'local':
+      return '1-2 días hábiles'
+    case 'sabana':
+      return '1-3 días hábiles'
+    case 'cundinamarca':
+      return '2-4 días hábiles'
+    case 'major':
+      return '2-5 días hábiles'
+    case 'remote':
+      return '5-10 días hábiles'
+    default:
+      return '3-6 días hábiles'
+  }
+}
+
+function zoneLabel(zone: Zone): string {
+  const labels: Record<Zone, string> = {
+    local: 'Envío local',
+    sabana: 'Envío Sabana Centro',
+    cundinamarca: 'Envío regional',
+    major: 'Envío ciudad principal',
+    national: 'Envío nacional',
+    remote: 'Envío zona especial',
+  }
+  return labels[zone]
+}
+
+/** Cotización interna desde ciudad origen de tienda (por defecto Facatativá) */
+function estimateFromStoreOrigin(
+  destinationCity: string,
+  storeSubtotal: number,
+  storeItemCount: number,
+  originCity: string = DEFAULT_STORE_ORIGIN_CITY
 ): ShippingEstimate {
-  if (subtotal >= RATES.freeFromSubtotal) {
+  if (storeSubtotal >= RATES.freeFromSubtotal) {
     return {
       cost: 0,
       carrier: 'inter_rapidisimo',
-      label: 'Envío gratis (pedido mayor a $250.000)',
-      etaDays: '2-5 días hábiles',
+      label: 'Envío gratis',
+      etaDays: zoneEta('sabana'),
+      source: 'local',
+      originCity,
     }
   }
 
-  const normalized = normalizeCity(city)
-  const extraKg = Math.max(0, itemCount - 1) * 3000
-  let base = RATES.national
-
-  if (!normalized) {
-    base = RATES.national
-  } else if (MAJOR_CITIES.has(normalized)) {
-    base = RATES.major
-  } else if (
-    normalized.includes('san andres') ||
-    normalized.includes('leticia') ||
-    normalized.includes('inirida')
-  ) {
-    base = RATES.remote
-  }
+  const zone = resolveZone(destinationCity)
+  const base = RATES[zone]
+  const extra = Math.max(0, storeItemCount - 1) * RATES.extraPerItem
 
   return {
-    cost: base + extraKg,
+    cost: base + extra,
     carrier: 'inter_rapidisimo',
-    label: 'Envío estimado Inter Rapidísimo',
-    etaDays: MAJOR_CITIES.has(normalized) ? '1-3 días hábiles' : '3-6 días hábiles',
+    label: zoneLabel(zone),
+    etaDays: zoneEta(zone),
+    source: 'local',
+    originCity,
   }
+}
+
+function supplierOnlyEstimate(): ShippingEstimate {
+  return {
+    cost: 0,
+    carrier: 'otro',
+    label: 'Envío por proveedor',
+    etaDays: 'El proveedor coordinará la entrega',
+    source: 'local',
+  }
+}
+
+function mixedCartEstimate(
+  destinationCity: string,
+  storeSubtotal: number,
+  storeItemCount: number
+): ShippingEstimate {
+  const storePart = estimateFromStoreOrigin(destinationCity, storeSubtotal, storeItemCount)
+  return {
+    ...storePart,
+    label:
+      storePart.cost === 0
+        ? 'Envío gratis (productos tienda) · otros por proveedor'
+        : `${storePart.label} · otros productos por proveedor`,
+  }
+}
+
+export async function quoteShipping(
+  destinationCity: string,
+  cartLines: ShippingCartLine[]
+): Promise<ShippingEstimate> {
+  const storeLines = cartLines.filter((l) => l.dispatchMode === 'store')
+  const supplierLines = cartLines.filter((l) => l.dispatchMode === 'supplier')
+
+  if (storeLines.length === 0) {
+    return supplierOnlyEstimate()
+  }
+
+  const storeSubtotal = storeLines.reduce((s, l) => s + l.price * l.quantity, 0)
+  const storeItemCount = storeLines.reduce((s, l) => s + l.quantity, 0)
+
+  if (supplierLines.length > 0) {
+    return mixedCartEstimate(destinationCity, storeSubtotal, storeItemCount)
+  }
+
+  const city = destinationCity.trim()
+  if (city.length < 2) {
+    return {
+      cost: 0,
+      carrier: 'inter_rapidisimo',
+      label: 'Ingresa tu ciudad para calcular envío',
+      etaDays: '',
+      source: 'local',
+      originCity: DEFAULT_STORE_ORIGIN_CITY,
+    }
+  }
+
+  const useApi = import.meta.env.VITE_USE_SHIPPING_API === 'true'
+
+  if (useApi && isSupabaseConfigured) {
+    try {
+      const { data, error } = await supabase.functions.invoke('interrapidisimo-quote', {
+        body: {
+          city,
+          subtotal: storeSubtotal,
+          itemCount: storeItemCount,
+          weightKg: Math.max(1, Math.min(storeItemCount, 10)),
+        },
+      })
+
+      if (!error && data && typeof data.cost === 'number') {
+        return {
+          cost: data.cost,
+          carrier: 'inter_rapidisimo',
+          label: data.label?.replace(/Inter Rapidísimo/gi, '').trim() || 'Envío estimado',
+          etaDays: data.etaDays ?? '3-6 días hábiles',
+          source: 'api',
+          originCity: DEFAULT_STORE_ORIGIN_CITY,
+        }
+      }
+    } catch {
+      /* fallback */
+    }
+  }
+
+  return estimateFromStoreOrigin(city, storeSubtotal, storeItemCount)
 }

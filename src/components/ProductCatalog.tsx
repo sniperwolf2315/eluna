@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CategoryFilter } from '@/components/CategoryFilter'
+import { CatalogToolbar } from '@/components/CatalogToolbar'
 import { ProductCard } from '@/components/ProductCard'
 import { fetchCategories } from '@/lib/categories'
 import { fetchActiveProducts } from '@/lib/products'
+import { parseProductSort } from '@/types/catalog'
 import type { Category, Product } from '@/types/database'
 
 interface ProductCatalogProps {
@@ -19,6 +20,7 @@ export function ProductCatalog({
 }: ProductCatalogProps) {
   const [params] = useSearchParams()
   const categorySlug = params.get('categoria')
+  const sort = parseProductSort(params.get('orden'))
   const [categories, setCategories] = useState<Category[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
@@ -31,11 +33,11 @@ export function ProductCatalog({
   useEffect(() => {
     setLoading(true)
     setError(null)
-    fetchActiveProducts(categorySlug)
+    fetchActiveProducts(categorySlug, sort)
       .then((data) => setProducts(limit ? data.slice(0, limit) : data))
       .catch(() => setError('Error al cargar el catálogo.'))
       .finally(() => setLoading(false))
-  }, [categorySlug, limit])
+  }, [categorySlug, sort, limit])
 
   const activeCategory = categories.find((c) => c.slug === categorySlug)
 
@@ -50,8 +52,11 @@ export function ProductCatalog({
         )}
       </div>
 
-      {showFilters && categories.length > 0 && (
-        <CategoryFilter categories={categories} />
+      {showFilters && (
+        <CatalogToolbar
+          categories={categories}
+          showCategoryFilter={categories.length > 0}
+        />
       )}
 
       {loading && <p className="muted">Cargando productos…</p>}

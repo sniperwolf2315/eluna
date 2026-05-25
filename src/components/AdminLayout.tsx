@@ -23,6 +23,7 @@ export function AdminLayout() {
           <Link to="/admin">Pedidos</Link>
           <Link to="/admin/productos">Productos</Link>
           <Link to="/admin/categorias">Categorías</Link>
+          <Link to="/admin/proveedores">Proveedores</Link>
         </nav>
         <Link to="/" className="admin-back">
           ← Volver a la tienda

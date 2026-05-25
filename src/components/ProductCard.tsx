@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { formatPrice } from '@/lib/format'
-import { getPrimaryImage } from '@/lib/products'
+import { getAvailableStock, getPrimaryImage } from '@/lib/products'
 import type { Product } from '@/types/database'
 
 interface ProductCardProps {
@@ -9,6 +9,13 @@ interface ProductCardProps {
 
 export function ProductCard({ product }: ProductCardProps) {
   const imageUrl = getPrimaryImage(product)
+  const stock = getAvailableStock(product)
+  const sizeHint =
+    product.size_scheme === 'nino'
+      ? 'Tallas 0–16'
+      : product.size_scheme === 'adulto'
+        ? 'Tallas XS–XL'
+        : null
 
   return (
     <article className="product-card">
@@ -27,7 +34,8 @@ export function ProductCard({ product }: ProductCardProps) {
           <h3>{product.name}</h3>
         </Link>
         <p className="product-card-price">{formatPrice(product.price)}</p>
-        {product.stock === 0 && <span className="tag tag-muted">Agotado</span>}
+        {sizeHint && <p className="product-card-sizes muted small">{sizeHint}</p>}
+        {stock === 0 && <span className="tag tag-muted">Agotado</span>}
       </div>
     </article>
   )

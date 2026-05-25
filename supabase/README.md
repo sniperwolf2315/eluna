@@ -1,0 +1,68 @@
+# Base de datos Eluna (Supabase)
+
+## Archivos principales
+
+| Archivo | Uso |
+|---------|-----|
+| **`reset.sql`** | Borra catálogo y pedidos. **Conserva admin y bucket.** |
+| **`schema.sql`** | Crea todo el esquema desde cero. **Producción y dev.** |
+| **`storage.sql`** | Políticas del bucket `product-images`. |
+| **`seed.sql`** | Categorías y producto demo (opcional). |
+| **`make-admin.sql`** | Marca tu usuario como administrador. |
+
+Los scripts sueltos (`add-*.sql`, `run-pending-migrations.sql`, etc.) están en **`archive/`** — ya no se usan; todo está en `schema.sql`.
+
+## Reorganizar tablas (conservar admin y bucket)
+
+Si ya tienes usuario admin y el bucket `product-images`:
+
+1. `reset.sql` — borra productos, categorías, pedidos, proveedores
+2. `schema.sql` — recrea tablas y políticas
+3. `seed.sql` (opcional)
+
+**No ejecutes** `storage.sql` ni `make-admin.sql` otra vez.
+
+## Desarrollo: proyecto totalmente vacío
+
+1. `reset.sql` o `archive/reset-full.sql` (este último también borra profiles)
+2. `schema.sql`
+3. Bucket **product-images** + `storage.sql`
+4. `seed.sql` (opcional)
+5. `make-admin.sql`
+
+Luego recarga la app (`Ctrl+F5`).
+
+## Producción: primera vez
+
+**No ejecutes `reset.sql`** (borraría datos si reejecutas por error).
+
+1. `schema.sql`
+2. Bucket `product-images` + `storage.sql`
+3. `make-admin.sql`
+4. Crea categorías y productos desde el panel Admin (sin `seed.sql` si no quieres demo)
+
+## Cambios futuros (migraciones)
+
+Cuando el esquema en producción ya exista y solo necesites un cambio pequeño:
+
+1. Crea `migrations/YYYYMMDD_descripcion.sql` (ej. `20260524_add_coupons.sql`).
+2. Aplica el mismo archivo en staging y luego en producción.
+3. Cuando el cambio sea estable, incorpora el SQL en `schema.sql` para instalaciones nuevas.
+
+Así en prod ejecutas **un solo archivo nuevo**, no toda la lista histórica.
+
+## Verificar conexión
+
+```bash
+npm run verify:db    # conexión + productos activos
+npm run health:db    # chequeo completo (catálogo, pedidos, RPC, checkout)
+```
+
+Si `health:db` falla en checkout o columnas, ejecuta **`normalize-db.sql`** (no borra datos).
+
+## Normalizar sin reset
+
+Proyecto con datos que quieres conservar:
+
+1. `normalize-db.sql` — aplica columnas, políticas y funciones faltantes
+2. `npm run health:db`

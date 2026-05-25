@@ -1,6 +1,16 @@
--- Ejecutar después de crear el bucket "product-images" en Supabase Storage (público)
+-- =============================================================================
+-- ELUNA — Storage (ejecutar después de schema.sql)
+-- =============================================================================
+-- 1) Supabase Dashboard → Storage → New bucket
+--    ID: product-images | Public: sí
+-- 2) Ejecuta este archivo en SQL Editor
+-- =============================================================================
 
--- Políticas de storage para imágenes de producto
+drop policy if exists "product_images_public_read" on storage.objects;
+drop policy if exists "product_images_admin_upload" on storage.objects;
+drop policy if exists "product_images_admin_update" on storage.objects;
+drop policy if exists "product_images_admin_delete" on storage.objects;
+
 create policy "product_images_public_read"
   on storage.objects for select
   using (bucket_id = 'product-images');
