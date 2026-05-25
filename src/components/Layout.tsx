@@ -11,7 +11,7 @@ export function Layout() {
     <div className="app">
       <header className="header">
         <Link to="/" className="logo">
-          Aluna
+          Eluna
         </Link>
         <nav className="nav">
           <Link to="/productos">Productos</Link>
@@ -44,7 +44,7 @@ export function Layout() {
       </main>
 
       <footer className="footer">
-        <p>© {new Date().getFullYear()} Aluna. Todos los derechos reservados.</p>
+        <p>© {new Date().getFullYear()} Eluna. Todos los derechos reservados.</p>
       </footer>
     </div>
   )

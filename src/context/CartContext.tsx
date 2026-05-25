@@ -9,7 +9,7 @@ import {
 } from 'react'
 import type { CartItem } from '@/types/database'
 
-const STORAGE_KEY = 'aluna-cart'
+const STORAGE_KEY = 'eluna-cart'
 
 interface CartContextValue {
   items: CartItem[]

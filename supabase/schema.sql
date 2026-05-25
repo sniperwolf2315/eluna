@@ -1,4 +1,4 @@
--- Aluna — Esquema inicial
+-- Eluna — Esquema inicial
 -- Ejecutar en Supabase → SQL Editor (todo el archivo)
 
 -- Extensiones
@@ -271,6 +271,6 @@ insert into public.categories (name, slug, description) values
 
 insert into public.products (category_id, name, slug, description, price, stock, is_active)
 select c.id, 'Producto demo', 'producto-demo',
-  'Descripción de ejemplo para tu primera publicación en Aluna.',
+  'Descripción de ejemplo para tu primera publicación en Eluna.',
   49900, 10, true
 from public.categories c where c.slug = 'general' limit 1;

@@ -19,7 +19,7 @@ export function HomePage() {
   return (
     <div className="page">
       <section className="hero">
-        <h1>Bienvenido a Aluna</h1>
+        <h1>Bienvenido a Eluna</h1>
         <p>Tu tienda online. Descubre productos seleccionados con envío a todo Colombia.</p>
         <Link to="/productos" className="btn btn-primary">
           Ver catálogo

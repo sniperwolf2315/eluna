@@ -30,7 +30,7 @@ export function AdminLoginPage() {
     <div className="page page-center auth-page">
       <div className="auth-card">
         <Link to="/" className="logo">
-          Aluna
+          Eluna
         </Link>
         <h1>Admin</h1>
         <p className="muted">Inicia sesión con tu cuenta de administrador.</p>

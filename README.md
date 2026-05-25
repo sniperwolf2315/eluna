@@ -1,4 +1,4 @@
-# Aluna — Tienda online
+# Eluna — Tienda online
 
 Tienda e-commerce con **React + Vite + TypeScript + Supabase**, pensada para desplegar gratis en **Cloudflare Pages** (o migrar a otro hosting estático).
 
@@ -87,16 +87,16 @@ Abre http://localhost:5173
 ```bash
 git init
 git add .
-git commit -m "Inicializar tienda Aluna"
+git commit -m "Inicializar tienda Eluna"
 git branch -M main
-git remote add origin https://github.com/TU_USUARIO/aluna.git
+git remote add origin https://github.com/TU_USUARIO/eluna.git
 git push -u origin main
 ```
 
 ## 6. Desplegar en Cloudflare Pages
 
 1. [Cloudflare Dashboard](https://dash.cloudflare.com) → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
-2. Selecciona el repositorio `aluna` (o ELUNA).
+2. Selecciona el repositorio `eluna` (carpeta local ELUNA).
 3. Configuración de build:
 
 | Campo | Valor |
@@ -113,7 +113,7 @@ VITE_SUPABASE_URL=https://xxx.supabase.co
 VITE_SUPABASE_ANON_KEY=eyJ...
 ```
 
-5. Deploy. Tu tienda quedará en `https://aluna.pages.dev` (o tu dominio custom).
+5. Deploy. Tu tienda quedará en `https://eluna.pages.dev` (o tu dominio custom).
 
 ### SPA (rutas de React)
 
@@ -161,4 +161,4 @@ Supabase usa Postgres estándar. Para migrar:
 
 ## Licencia
 
-Proyecto privado — Aluna © 2026
+Proyecto privado — Eluna © 2026

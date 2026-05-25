@@ -16,7 +16,7 @@ export function AdminLayout() {
     <div className="admin">
       <aside className="admin-sidebar">
         <Link to="/" className="logo">
-          Aluna
+          Eluna
         </Link>
         <p className="admin-label">Panel</p>
         <nav>

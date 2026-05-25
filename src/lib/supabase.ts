@@ -7,7 +7,7 @@ export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey)
 
 if (!isSupabaseConfigured) {
   console.warn(
-    '[Aluna] Configura VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY en tu archivo .env'
+    '[Eluna] Configura VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY en tu archivo .env'
   )
 }
 
