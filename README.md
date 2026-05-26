@@ -99,21 +99,35 @@ Abre http://localhost:5173
 | `/admin` | Pedidos |
 | `/admin/productos` | CRUD productos |
 
-## 5. Subir código a GitHub
+## 5. Ramas Git (dev / main)
+
+| Rama | Uso |
+|------|-----|
+| **`dev`** | Desarrollo diario: features, pruebas, Wompi sandbox, cambios en curso. |
+| **`main`** | Punto estable listo para revisar y **paso a producción** (deploy, llaves `pub_prod_`, etc.). |
+
+Flujo recomendado:
 
 ```bash
-git init
-git add .
-git commit -m "Inicializar tienda Eluna"
-git branch -M main
-git remote add origin https://github.com/TU_USUARIO/eluna.git
-git push -u origin main
+# Trabajar siempre en dev
+git checkout dev
+# ... commits ...
+git push origin dev
+
+# Cuando un bloque esté probado y documentado, integrar a main
+git checkout main
+git merge dev
+git push origin main
+git checkout dev
 ```
+
+- **Producción (Cloudflare Pages, etc.):** conectar el deploy a la rama **`main`**.
+- **Local:** `git checkout dev` y `npm run dev`.
 
 ## 6. Desplegar en Cloudflare Pages
 
 1. [Cloudflare Dashboard](https://dash.cloudflare.com) → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
-2. Selecciona el repositorio `eluna` (carpeta local ELUNA).
+2. Selecciona el repositorio `eluna` y la rama de producción **`main`**.
 3. Configuración de build:
 
 | Campo | Valor |
