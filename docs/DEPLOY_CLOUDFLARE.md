@@ -8,10 +8,23 @@ Cada **push a `main`** dispara un build y publica la tienda en una URL HTTPS (`*
 - Repo en GitHub: `sniperwolf2315/eluna`
 - Variables de Supabase y Wompi (sandbox o prod)
 
-## Paso 1 — Conectar GitHub
+## ⚠️ Pages vs Worker (lee esto primero)
+
+En **Workers & Pages** hay **dos productos distintos**:
+
+| Si ves en Settings… | Es… | ¿Sirve para Eluna? |
+|---------------------|-----|-------------------|
+| `Deploy command: npx wrangler deploy` | **Worker** | **No** |
+| `Build output directory: dist` | **Pages** | **Sí** |
+
+Si creaste **eluna** como Worker (Bindings, wrangler deploy, Version command), **bórralo**
+y crea de nuevo como **Pages** (pasos abajo). No basta cambiar la rama a `main` en un Worker.
+
+## Paso 1 — Conectar GitHub (solo Pages)
 
 1. Entra a [Cloudflare Dashboard](https://dash.cloudflare.com/) → **Workers & Pages**
-2. **Create** → **Pages** → **Connect to Git**
+2. **Create application** → pestaña o tarjeta **Pages** (no “Worker” ni “Create Worker”)
+3. **Connect to Git**
 3. Autoriza **GitHub** y elige el repositorio **`eluna`**
 4. Configura el proyecto:
 
@@ -94,13 +107,9 @@ npm.cmd run check:wompi
 
 ## SPA (rutas React)
 
-El archivo `public/_redirects` ya incluye:
+Cloudflare Pages **no necesita** `public/_redirects`. Sin `404.html` en la raíz, Pages trata el sitio como SPA y sirve `index.html` para rutas como `/productos` o `/admin` al recargar.
 
-```text
-/*    /index.html   200
-```
-
-Vite lo copia a `dist/` en el build. Rutas como `/productos` y `/admin` funcionan al recargar.
+(Si despliegas en **Netlify**, añade `public/_redirects` con `/* /index.html 200`.)
 
 ## Preview de ramas (opcional)
 
