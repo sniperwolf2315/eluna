@@ -1,0 +1,223 @@
+================================================================================
+ELUNA — CORREOS AUTOMÁTICOS (RESEND) + DOMINIO: QUÉ HACER SIN PAGAR AÚN
+================================================================================
+Fecha: mayo 2026
+
+================================================================================
+1. ¿RESEND ES BUENA OPCIÓN PARA ELUNA? — SÍ
+================================================================================
+
+Recomendación: USAR RESEND vía Supabase Edge Function (NO desde React).
+
+Por qué encaja con tu stack:
+  [OK] Plan gratis: ~100 emails/día, ~3.000/mes (suficiente al inicio)
+  [OK] API simple (fetch + JSON), sin servidor SMTP
+  [OK] Secret RESEND_API_KEY solo en Supabase (seguro)
+  [OK] Misma idea que wompi-webhook: evento → función → email
+
+Por qué NO enviar desde React:
+  [X] La API key de Resend quedaría expuesta en el navegador
+  [X] Cualquiera podría enviar spam con tu cuenta
+
+Arquitectura recomendada:
+
+  ┌─────────────────┐     ┌──────────────────────┐     ┌─────────┐
+  │ Checkout /      │     │ Edge Function        │     │ Resend  │
+  │ Admin cambia    │ --> │ send-order-email     │ --> │ API     │
+  │ estado pedido   │     │ (Deno + RESEND_KEY)  │     └─────────┘
+  └─────────────────┘     └──────────────────────┘
+           │
+           └── wompi-webhook (pagado) también puede disparar email
+
+================================================================================
+2. LOS 3 CORREOS QUE TE FALTAN
+================================================================================
+
+| Correo              | Cuándo enviarlo                    | Disparador técnico              |
+|---------------------|------------------------------------|---------------------------------|
+| Confirmación pedido | Pedido creado (checkout OK)        | Tras createOrder o al pagar     |
+| Pedido enviado      | Admin marca estado "enviado"       | update_order_status_admin       |
+| Pedido entregado    | Admin marca estado "entregado"     | update_order_status_admin       |
+
+Opcional extra (fase 2):
+  - Confirmación de PAGO (cuando status → pagado) — distinto del pedido creado
+  - Wompi ya manda comprobante; Eluna puede mandar resumen con ítems y envío
+
+Contenido mínimo de cada email:
+  - Nombre cliente, número/referencia pedido
+  - Lista productos + total + envío
+  - Dirección de envío (municipio, departamento)
+  - Enlace: https://tu-tienda.com/pedido/{id}?email=...
+  - Marca Eluna (logo/texto)
+
+================================================================================
+3. RESEND SIN DOMINIO PROPIO — QUÉ SÍ Y QUÉ NO
+================================================================================
+
+SIN comprar dominio todavía puedes:
+
+  [SÍ] Crear cuenta Resend (gratis)
+  [SÍ] Crear API key y guardarla en Supabase Secrets (RESEND_API_KEY)
+  [SÍ] Programar Edge Function send-order-email (código en repo)
+  [SÍ] Probar envíos SOLO a TU correo (el de la cuenta Resend)
+       From: onboarding@resend.dev
+       To: tu-email@gmail.com
+  [SÍ] Probar plantillas HTML (confirmación, enviado, entregado)
+  [SÍ] Integrar disparo desde admin al cambiar estado (en dev)
+
+  [NO] Enviar a clientes reales (ej. sita@gmail.com) sin dominio verificado
+       → Resend responde 403 si usas @resend.dev y el destino no es tu cuenta
+
+  [NO] From profesional tipo hola@eluna.com sin dominio
+
+Conclusión: puedes desarrollar y probar el 90% del código de correos ANTES del
+dominio. Solo falta verificar dominio para clientes reales.
+
+================================================================================
+4. QUÉ PASOS DEL PLAN GENERAL PUEDES HACER SIN PAGAR DOMINIO
+================================================================================
+
+| Paso                              | ¿Sin dominio? | Notas                          |
+|-----------------------------------|---------------|--------------------------------|
+| Desarrollo local npm run dev      | SÍ            | localhost:5173                 |
+| Wompi sandbox + webhook           | SÍ            | Ya lo tienes                   |
+| Supabase gratis                   | SÍ            | Proyecto actual                |
+| Admin, catálogo, pedidos          | SÍ            |                                |
+| GitHub dev/main                   | SÍ            |                                |
+| Resend: código + pruebas a ti     | SÍ            | onboarding@resend.dev          |
+| Cloudflare Pages (*.pages.dev)    | SÍ            | URL gratis eluna.pages.dev     |
+| Deploy preview en pages.dev       | SÍ            | Rama main, sin dominio custom  |
+| Wompi redirect automático post-pago | NO (ideal)  | Necesita HTTPS dominio propio  |
+| Resend a clientes reales          | NO            | Verificar dominio en Resend    |
+| Wompi producción seria            | PARCIAL       | Puedes prod keys; mejor con web|
+| Email From hola@tutienda.com        | NO            | Dominio + DNS                  |
+
+Orden sugerido SIN gastar en dominio aún:
+  1. Terminar Resend en Edge Function (pruebas a tu email)
+  2. Subir frontend a Cloudflare Pages (subdominio gratis .pages.dev)
+  3. Probar tienda pública en https://eluna.pages.dev (o nombre que elijas)
+  4. Cuando vendas en serio → comprar dominio → conectar Resend + Wompi prod
+
+================================================================================
+5. PROVEEDORES DE DOMINIO — RECOMENDACIÓN PARA COLOMBIA / ELUNA
+================================================================================
+
+Para tienda en Colombia (.com, .com.co, .co):
+
+  RECOMENDADO #1 — Cloudflare Registrar
+    - Precio al costo (sin margen abusivo)
+    - DNS incluido, rápido, seguro
+    - Integración fácil con Cloudflare Pages (mismo panel)
+    - Ideal si ya desplegarás en Cloudflare Pages
+    - Dominio: eluna.com o elunatienda.com (.com ~12–15 USD/año)
+
+  RECOMENDADO #2 — Namecheap
+    - Buen precio primer año, interfaz simple
+    - DNS manual o apuntas nameservers a Cloudflare gratis
+
+  ALTERNATIVA — Porkbun / Google Squarespace Domains
+    - Comparar precio .com el día que compres
+
+  .com.co (Colombia):
+    - Registradores acreditados NIC .CO (ej. GoDaddy Colombia, Mi.com.co)
+    - Suele ser más caro que .com internacional
+    - Para marca local fuerte: eluna.com.co
+
+  NO es obligatorio .com.co para vender en Colombia; .com funciona igual.
+
+Configuración DNS cuando tengas dominio (Resend + web):
+  - Registros SPF, DKIM, DMARC que te da Resend (subdominio recomendado:
+    mail.eluna.com o send.eluna.com)
+  - CNAME para Cloudflare Pages
+  - WOMPI_REDIRECT_BASE=https://eluna.com (o el que compres)
+
+================================================================================
+6. IMPLEMENTACIÓN RESEND EN ELUNA (PLAN TÉCNICO)
+================================================================================
+
+Paso A — Cuenta Resend
+  1. https://resend.com → signup
+  2. API Keys → Create → copiar re_...
+  3. Supabase → Edge Functions → Secrets → RESEND_API_KEY=re_...
+
+Paso B — Edge Function (nueva)
+  supabase/functions/send-order-email/index.ts
+
+  Body ejemplo:
+    {
+      "type": "order_created" | "order_paid" | "order_shipped" | "order_delivered",
+      "orderId": "uuid",
+      "customerEmail": "cliente@mail.com"
+    }
+
+  La función:
+    - Lee pedido con service role (como wompi-webhook)
+    - Valida email coincide
+    - Elige plantilla según type
+    - POST https://api.resend.com/emails
+
+Paso C — Disparadores
+  1. order_created → opcional en createOrder (o solo tras pagado)
+  2. order_paid → al final de wompi-webhook si update OK
+  3. order_shipped / order_delivered → en RPC update_order_status_admin
+     O desde AdminOrdersPage después de changeStatus (invoke function)
+
+Paso D — Plantillas
+  - HTML simple en la función o archivos en _shared/email-templates.ts
+  - Texto plano fallback
+
+Paso E — Cuando tengas dominio
+  1. Resend → Domains → Add eluna.com
+  2. Pegar DNS en Cloudflare
+  3. From: Eluna <hola@eluna.com> o notificaciones@mail.eluna.com
+  4. Probar a Gmail, Outlook, Yahoo
+
+Secrets adicionales (opcional):
+  RESEND_FROM_EMAIL=onboarding@resend.dev   (dev)
+  RESEND_FROM_EMAIL=hola@eluna.com          (prod)
+
+================================================================================
+7. COSTOS APROXIMADOS (REFERENCIA)
+================================================================================
+
+  Resend free:     $0 (hasta límites del plan)
+  Supabase free:   $0 (tier gratis con límites)
+  Cloudflare Pages:$0
+  Dominio .com:    ~$12–18 USD/año (único gasto inicial recomendado)
+  Wompi:           comisión por venta (sin mensualidad fija)
+
+Puedes operar en sandbox + pages.dev + emails de prueba = $0 hasta lanzar.
+
+================================================================================
+8. CHECKLIST — CORREOS RESEND
+================================================================================
+
+Fase desarrollo (sin dominio):
+  [ ] Cuenta Resend
+  [ ] RESEND_API_KEY en Supabase
+  [ ] Edge Function send-order-email
+  [ ] Plantilla confirmación pedido
+  [ ] Plantilla pedido enviado
+  [ ] Plantilla pedido entregado
+  [ ] Prueba a tu email desde sandbox
+  [ ] Disparo en webhook wompi (pagado) — opcional email "pago confirmado"
+  [ ] Disparo al cambiar estado en admin
+
+Fase producción (con dominio):
+  [ ] Comprar dominio (Cloudflare Registrar recomendado)
+  [ ] Verificar dominio en Resend (DNS)
+  [ ] Cambiar RESEND_FROM_EMAIL
+  [ ] Probar envío a 3 correos externos
+  [ ] Actualizar docs y AUDITORIA_ESTADO_PROYECTO.txt
+
+================================================================================
+9. RESUMEN EN UNA FRASE
+================================================================================
+
+Resend es la opción correcta; impleméntalo en Edge Functions, prueba hoy solo a
+tu correo sin dominio, y compra el dominio cuando vayas a Cloudflare Pages +
+clientes reales (Cloudflare Registrar + .com es la combinación más simple).
+
+================================================================================
+Fin — Eluna © 2026
+================================================================================

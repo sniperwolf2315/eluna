@@ -126,6 +126,10 @@ git checkout dev
 
 ## 6. Desplegar en Cloudflare Pages
 
+Guía paso a paso (GitHub → deploy automático en `main`): **[docs/DEPLOY_CLOUDFLARE.md](./docs/DEPLOY_CLOUDFLARE.md)**
+
+Resumen:
+
 1. [Cloudflare Dashboard](https://dash.cloudflare.com) → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
 2. Selecciona el repositorio `eluna` y la rama de producción **`main`**.
 3. Configuración de build:

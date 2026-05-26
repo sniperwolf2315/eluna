@@ -1,0 +1,325 @@
+================================================================================
+ELUNA — AUDITORÍA DE ESTADO Y PLAN DE TRABAJO
+================================================================================
+Fecha de auditoría: 26 de mayo de 2026
+Repositorio: https://github.com/sniperwolf2315/eluna
+Supabase: mklpiarretlmlopwwfwu.supabase.co
+
+Propósito de este documento:
+  - Ver qué llevas hecho y cómo lo llevas
+  - Qué está completo vs incompleto
+  - Qué sigue para organizar el paso a producción
+
+================================================================================
+1. CÓMO LO LLEVAS (RESUMEN EJECUTIVO)
+================================================================================
+
+ESTADO GENERAL: ~75% listo para sandbox / desarrollo estable.
+               ~40% listo para producción pública con dominio propio.
+
+Fortalezas actuales:
+  [OK] Tienda funcional (catálogo, carrito, checkout, admin)
+  [OK] Base de datos Supabase con RLS, pedidos, productos, categorías, proveedores
+  [OK] Pagos Wompi en modo PRUEBAS (checkout + webhook + estado pagado en admin)
+  [OK] Envío por municipios de Colombia (cotización local desde Facatativá)
+  [OK] Código en GitHub con ramas dev (desarrollo) y main (estable / prod)
+  [OK] Documentación Wompi, SQL de admin, scripts de verificación
+
+Pendiente crítico para PROD:
+  [ ] Deploy frontend en hosting (Cloudflare Pages desde rama main)
+  [ ] Llaves Wompi de PRODUCCIÓN (pub_prod_, prod_integrity_, prod_events_)
+  [ ] Dominio HTTPS real + WOMPI_REDIRECT_BASE con ese dominio
+  [ ] Verificación comercio Wompi aprobada (si aún en sandbox)
+  [ ] Rotar secretos si se compartieron en chats (sb_secret_, llaves Wompi)
+
+================================================================================
+2. RAMAS GIT — CÓMO ORGANIZAR EL CÓDIGO
+================================================================================
+
+| Rama   | Estado actual              | Uso                                      |
+|--------|----------------------------|------------------------------------------|
+| dev    | Desarrollo activo          | Features, pruebas Wompi sandbox, fixes   |
+| main   | Punto estable (Wompi OK)   | Deploy producción, releases organizados  |
+
+Flujo recomendado:
+  1. Trabajar siempre en: git checkout dev
+  2. Probar local: npm.cmd run dev
+  3. Cuando un bloque esté listo: merge dev → main → push main
+  4. Cloudflare Pages (u otro) debe desplegar desde MAIN
+
+Commits de referencia:
+  - main @ afb5cdc — Integración Wompi completa (webhook, sync, admin)
+  - dev  @ e2b8fa1 — + documentación flujo ramas
+
+================================================================================
+3. INVENTARIO — QUÉ ESTÁ COMPLETO
+================================================================================
+
+--- FRONTEND (TIENDA PÚBLICA) ---
+[COMPLETO] Inicio, catálogo, detalle producto, filtros categoría
+[COMPLETO] Carrito persistente (localStorage)
+[COMPLETO] Checkout con datos de envío
+[COMPLETO] Selector departamento + municipio (lista desplegable, sin buscador roto)
+[COMPLETO] Cotización envío local (zonas Colombia, gratis > $250.000 tienda)
+[COMPLETO] Creación de pedido (estado pendiente)
+[COMPLETO] Página pago Wompi (/pedido/:id/pagar)
+[COMPLETO] Página estado pedido (/pedido/:id)
+[COMPLETO] Validación carrito vs catálogo al confirmar
+[COMPLETO] Diseño responsive básico
+
+--- PANEL ADMIN ---
+[COMPLETO] Login Supabase Auth (/admin/login)
+[COMPLETO] Listado y cambio de estado de pedidos
+[COMPLETO] CRUD productos (imágenes, tallas, categorías)
+[COMPLETO] CRUD categorías
+[COMPLETO] CRUD proveedores
+[COMPLETO] Permisos admin (is_admin en profiles, make-admin.sql)
+
+--- BASE DE DATOS (SUPABASE) ---
+[COMPLETO] schema.sql — esquema unificado
+[COMPLETO] normalize-db.sql — migración sin borrar datos
+[COMPLETO] fix-orders-admin.sql — RPC listar/actualizar pedidos admin
+[COMPLETO] diagnostico-pedidos.sql — consultas depuración
+[COMPLETO] storage.sql + bucket product-images
+[COMPLETO] seed.sql (demo opcional)
+[COMPLETO] make-admin.sql (carvilf@gmail.com, holaeluna@gmail.com)
+
+--- EDGE FUNCTIONS (SUPABASE) ---
+[COMPLETO] wompi-checkout — firma integridad + datos formulario Wompi
+[COMPLETO] wompi-webhook — transaction.updated → pedido pagado
+[COMPLETO] wompi-sync-order — respaldo consulta API Wompi por ID transacción
+[COMPLETO] interrapidisimo-quote — cotización API (opcional, no obligatoria)
+[COMPLETO] config.toml — verify_jwt en funciones Wompi
+[COMPLETO] _shared/wompi.ts — helpers compartidos
+
+--- WOMPI (MODO PRUEBAS / SANDBOX) ---
+[COMPLETO] Cuenta comercio + modo pruebas
+[COMPLETO] VITE_WOMPI_PUBLIC_KEY en .env local (pub_test_)
+[COMPLETO] Secrets Supabase: WOMPI_PUBLIC_KEY, INTEGRITY, EVENTS, REDIRECT_BASE
+[COMPLETO] SUPABASE_SERVICE_ROLE_KEY (sb_secret_) — necesario para webhook
+[COMPLETO] Deploy funciones wompi-checkout, wompi-webhook, wompi-sync-order
+[COMPLETO] URL eventos en panel Wompi → wompi-webhook
+[COMPLETO] Pago sandbox probado (Nequi 3991111111 / tarjeta 4242...)
+[COMPLETO] Pedidos pasan a PAGADO vía webhook (confirmado en sesión reciente)
+[COMPLETO] Scripts: check:wompi, test:wompi, sync-wompi-order.mjs
+
+--- DOCUMENTACIÓN ---
+[COMPLETO] README.md
+[COMPLETO] docs/PAGOS_WOMPI.md
+[COMPLETO] docs/WOMPI_PASO_A_PASO.md
+[COMPLETO] docs/PAGOS_Y_ENVIOS_COLOMBIA.md
+[COMPLETO] docs/PRODUCCION_Y_CATALOGO_TIENDAS.txt
+[COMPLETO] supabase/README.md
+[COMPLETO] supabase/functions/README.md
+[COMPLETO] .env.example
+
+--- SCRIPTS NPM ---
+[COMPLETO] npm run dev / build / preview
+[COMPLETO] npm run verify:db
+[COMPLETO] npm run health:db
+[COMPLETO] npm run check:wompi
+[COMPLETO] npm run test:wompi
+
+================================================================================
+4. INVENTARIO — QUÉ ESTÁ PARCIAL O CON LIMITACIONES
+================================================================================
+
+[PARCIAL] Redirección automática post-pago Wompi
+  - En LOCAL (localhost): Wompi bloquea redirect-url → 403 si se fuerza
+  - Solución en dev: volver manual a Eluna o usar webhook (ya funciona)
+  - En PROD: funcionará con dominio HTTPS en WOMPI_REDIRECT_BASE
+
+[PARCIAL] wompi-sync-order
+  - Funciona si tienes ?id=TRANSACCION en URL o script manual
+  - No reemplaza webhook; es respaldo
+
+[PARCIAL] Inter Rapidísimo API
+  - Cotización LOCAL activa (shipping.ts)
+  - Edge Function interrapidisimo-quote existe pero requiere Skydropx + secrets
+  - VITE_USE_SHIPPING_API no configurado en .env típico
+
+[PARCIAL] Emails al cliente
+  - Wompi envía comprobante al email del pagador
+  - Eluna NO envía email propio de confirmación de pedido
+
+[PARCIAL] Seguridad / secretos
+  - Si pegaste sb_secret_ o llaves Wompi en chat → conviene rotar en Supabase/Wompi
+
+[PARCIAL] PRODUCCION_Y_CATALOGO_TIENDAS.txt
+  - No menciona wompi-sync-order en deploy (actualizar cuando pases a prod)
+
+================================================================================
+5. INVENTARIO — QUÉ FALTA (NO HECHO)
+================================================================================
+
+--- PRODUCCIÓN / DEPLOY ---
+[ ] Hosting frontend (Cloudflare Pages recomendado, rama main)
+[ ] Dominio propio (ej. eluna.com.co) apuntando al hosting
+[ ] Variables VITE_* en panel del hosting (no solo .env local)
+[ ] Build CI: npm run build sin errores en entorno limpio
+[ ] SSL/HTTPS en dominio tienda
+
+--- WOMPI PRODUCCIÓN ---
+[ ] Verificación comercio Wompi completada (si aún en pruebas)
+[ ] Cambiar TODAS las llaves a pub_prod_ / prod_integrity_ / prod_events_
+[ ] WOMPI_REDIRECT_BASE = https://tu-dominio-real.com
+[ ] URL webhook en panel Wompi modo PRODUCCIÓN (distinta a sandbox)
+[ ] Probar 1 venta real pequeña antes de anunciar tienda
+
+--- OPCIONAL PERO RECOMENDADO ---
+[ ] Email confirmación pedido (Resend — ver docs/CORREOS_RESEND_Y_DOMINIO.txt)
+[ ] Página políticas / términos / contacto
+[ ] Google Analytics o métricas básicas
+[ ] Optimización imágenes WebP al subir en admin
+[ ] Backup automático Supabase (plan pago o export manual periódico)
+[ ] Inter Rapidísimo API real (Skydropx) si quieres cotización exacta
+[ ] Rotación de secretos expuestos
+
+--- CALIDAD / MANTENIMIENTO ---
+[ ] Tests automatizados (no hay suite E2E aún)
+[ ] Monitoreo logs wompi-webhook en Supabase tras deploy prod
+[ ] Documentar en PRODUCCION txt el deploy de wompi-sync-order
+
+================================================================================
+6. CHECKLIST RÁPIDO — MARCA TÚ MISMO
+================================================================================
+
+DESARROLLO LOCAL (sandbox)
+  [x] npm run dev funciona (usar npm.cmd en PowerShell)
+  [x] .env con VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_WOMPI_PUBLIC_KEY
+  [x] schema.sql / normalize-db ejecutados
+  [x] Admin login funciona
+  [x] Crear pedido + pagar Wompi sandbox
+  [x] Pedido aparece PAGADO en admin (webhook)
+  [ ] Ejecutar fix-orders-admin.sql si RPC admin falla en algún entorno
+
+SUPABASE SECRETS (revisar en dashboard)
+  [x] WOMPI_PUBLIC_KEY
+  [x] WOMPI_INTEGRITY_SECRET
+  [x] WOMPI_EVENTS_SECRET
+  [x] WOMPI_REDIRECT_BASE (= http://localhost:5173 en dev; no sirve redirect)
+  [x] SUPABASE_SERVICE_ROLE_KEY (= sb_secret_..., NO publishable)
+
+WOMPI PANEL
+  [x] Modo pruebas activo
+  [x] URL eventos sandbox → .../wompi-webhook
+  [x] Evento transaction.updated
+  [ ] Modo producción configurado (cuando tengas dominio)
+
+GIT / GITHUB
+  [x] Repo sniperwolf2315/eluna
+  [x] Rama dev — desarrollo
+  [x] Rama main — estable
+  [ ] Cloudflare conectado a main
+  [ ] Default branch en GitHub = main (opcional, hoy puede ser dev)
+
+PRODUCCIÓN
+  [ ] Deploy frontend
+  [ ] Dominio + HTTPS
+  [ ] Llaves Wompi prod
+  [ ] merge dev → main antes de cada release
+  [ ] Venta real de prueba
+
+================================================================================
+7. PLAN DE TRABAJO SUGERIDO (ORDEN DE PRIORIDAD)
+================================================================================
+
+--- FASE 1 — CERRAR DESARROLLO SANDBOX (1–3 días) ---
+Objetivo: dev estable sin sorpresas antes de prod.
+
+  1.1  Confirmar webhook: 2–3 pagos prueba → todos PAGADO en admin sin tocar manual
+  1.2  Rotar sb_secret_ y llaves Wompi si se compartieron por chat
+  1.3  npm run health:db y npm run check:wompi sin errores
+  1.4  Catálogo real: fotos, precios, stock lógico en admin
+  1.5  merge dev → main cuando Fase 1 OK
+
+--- FASE 2 — PREPARAR PRODUCCIÓN (3–7 días) ---
+Objetivo: tienda pública en URL real.
+
+  2.1  Registrar / configurar dominio
+  2.2  Cloudflare Pages: repo eluna, rama main, build npm run build, output dist/
+  2.3  Variables en Cloudflare: VITE_SUPABASE_*, VITE_WOMPI_PUBLIC_KEY (pub_prod_)
+  2.4  Wompi: solicitar o completar verificación comercio
+  2.5  Supabase Secrets PROD: todas las llaves prod_ + WOMPI_REDIRECT_BASE=https://dominio
+  2.6  Webhook Wompi PRODUCCIÓN (URL misma función, panel modo prod)
+  2.7  Prueba compra real mínima ($1.000 o producto barato)
+
+--- FASE 3 — OPERACIÓN TIENDA (continuo) ---
+Objetivo: vender y mantener sin fricción.
+
+  3.1  Email confirmación pedido al cliente
+  3.2  Páginas legales (envíos, devoluciones, contacto WhatsApp)
+  3.3  Flujo envío: etiquetas Inter Rapidísimo (manual o API Skydropx)
+  3.4  Revisar pedidos admin diario; estados enviado / entregado
+  3.5  Backup Supabase mensual
+
+--- FASE 4 — ESCALAR (cuando Eluna esté estable) ---
+  4.1  Clonar repo para otra tienda (ver PRODUCCION_Y_CATALOGO_TIENDAS.txt)
+  4.2  Nuevo Supabase por tienda, nuevas llaves Wompi
+  4.3  Plantilla .env y checklist por proyecto
+
+================================================================================
+8. COMANDOS DE REFERENCIA RÁPIDA
+================================================================================
+
+Desarrollo:
+  cd C:\Users\carlos\Documents\carlos\ELUNA
+  npm.cmd run dev
+  npm.cmd run check:wompi
+  npm.cmd run health:db
+
+Deploy funciones Wompi:
+  npx.cmd supabase functions deploy wompi-checkout
+  npx.cmd supabase functions deploy wompi-webhook
+  npx.cmd supabase functions deploy wompi-sync-order
+
+Sincronizar pedido si webhook falló:
+  node scripts/sync-wompi-order.mjs PEDIDO_ID email@cliente.com ID_TRANSACCION_WOMPI
+
+Git release a main:
+  git checkout main
+  git merge dev
+  git push origin main
+  git checkout dev
+
+Nequi sandbox Wompi:
+  Aprobado: 3991111111
+  Rechazado: 3992222222
+
+Tarjeta sandbox:
+  4242 4242 4242 4242 (aprobada)
+
+================================================================================
+9. ARCHIVOS CLAVE DEL PROYECTO
+================================================================================
+
+Config local:          .env (NO subir a Git)
+Ejemplo env:           .env.example
+Esquema DB:            supabase/schema.sql
+Admin pedidos SQL:     supabase/fix-orders-admin.sql
+Funciones Wompi:       supabase/functions/wompi-*
+Guía Wompi paso a paso: docs/WOMPI_PASO_A_PASO.md
+Checklist prod:        docs/PRODUCCION_Y_CATALOGO_TIENDAS.txt
+Esta auditoría:        docs/AUDITORIA_ESTADO_PROYECTO.txt
+
+================================================================================
+10. NOTAS FINALES
+================================================================================
+
+Lo que YA puedes decir que tienes:
+  "Tienda Eluna operativa en desarrollo con pagos Wompi sandbox, admin de
+   pedidos/productos, envíos por municipio en Colombia, y código versionado
+   en GitHub (dev/main)."
+
+Lo que NO debes decir aún:
+  "Lista para producción pública" — falta deploy, dominio y llaves prod.
+
+Próximo hito recomendado:
+  FASE 2.2 — Conectar Cloudflare Pages a rama main con tu dominio.
+
+Actualiza este archivo cada vez que completes un ítem del checklist (cambia
+[ ] por [x] y fecha al lado).
+
+================================================================================
+Fin del documento — Eluna © 2026
+================================================================================
