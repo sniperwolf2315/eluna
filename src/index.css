@@ -1118,10 +1118,34 @@ code {
 }
 
 .admin-cards,
-.admin-product-list {
+.admin-product-list,
+.admin-user-list {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+}
+
+.admin-user-card .admin-user-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 0.35rem;
+}
+
+.admin-user-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.admin-btn-danger {
+  color: #b42318;
+}
+
+.admin-btn-danger:hover:not(:disabled) {
+  background: #fef3f2;
+  color: #912018;
 }
 
 .admin-card {

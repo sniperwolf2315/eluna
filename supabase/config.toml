@@ -10,5 +10,8 @@ verify_jwt = false
 [functions.wompi-sync-order]
 verify_jwt = false
 
+[functions.admin-users]
+verify_jwt = true
+
 [functions.interrapidisimo-quote]
 verify_jwt = true

@@ -1,0 +1,285 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { useAuth } from '@/context/AuthContext'
+import { formatSupabaseError } from '@/lib/supabaseError'
+import {
+  createAdminUser,
+  deleteAdminUser,
+  fetchAdminUsers,
+  updateAdminUser,
+  type AdminUser,
+} from '@/lib/users'
+
+const emptyForm = {
+  email: '',
+  password: '',
+  full_name: '',
+  is_admin: false,
+}
+
+export function AdminUsersPage() {
+  const { user: currentUser } = useAuth()
+  const [users, setUsers] = useState<AdminUser[]>([])
+  const [loading, setLoading] = useState(true)
+  const [showForm, setShowForm] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [form, setForm] = useState(emptyForm)
+  const [newPassword, setNewPassword] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+
+  async function load() {
+    setLoading(true)
+    setFormError(null)
+    try {
+      setUsers(await fetchAdminUsers())
+    } catch (err) {
+      setFormError(formatSupabaseError(err))
+      setUsers([])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    load()
+  }, [])
+
+  function resetForm() {
+    setEditingId(null)
+    setForm(emptyForm)
+    setNewPassword('')
+    setShowForm(false)
+    setFormError(null)
+  }
+
+  function openCreate() {
+    setEditingId(null)
+    setForm(emptyForm)
+    setNewPassword('')
+    setFormError(null)
+    setShowForm(true)
+  }
+
+  function startEdit(u: AdminUser) {
+    setEditingId(u.id)
+    setForm({
+      email: u.email,
+      password: '',
+      full_name: u.full_name ?? '',
+      is_admin: u.is_admin,
+    })
+    setNewPassword('')
+    setFormError(null)
+    setShowForm(true)
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    setSubmitting(true)
+    setFormError(null)
+    try {
+      if (editingId) {
+        const updated = await updateAdminUser({
+          userId: editingId,
+          full_name: form.full_name,
+          is_admin: form.is_admin,
+          password: newPassword || undefined,
+        })
+        setUsers(updated)
+      } else {
+        const updated = await createAdminUser({
+          email: form.email,
+          password: form.password,
+          full_name: form.full_name,
+          is_admin: form.is_admin,
+        })
+        setUsers(updated)
+      }
+      resetForm()
+    } catch (err) {
+      setFormError(formatSupabaseError(err))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleDelete(id: string) {
+    if (!confirm('¿Eliminar este usuario? Esta acción no se puede deshacer.')) return
+    setFormError(null)
+    try {
+      setUsers(await deleteAdminUser(id))
+      if (editingId === id) resetForm()
+    } catch (err) {
+      setFormError(formatSupabaseError(err))
+    }
+  }
+
+  async function toggleAdmin(u: AdminUser) {
+    if (u.id === currentUser?.id && u.is_admin) {
+      alert('No puedes quitarte el rol de administrador a ti mismo.')
+      return
+    }
+    setFormError(null)
+    try {
+      setUsers(
+        await updateAdminUser({
+          userId: u.id,
+          is_admin: !u.is_admin,
+        })
+      )
+    } catch (err) {
+      setFormError(formatSupabaseError(err))
+    }
+  }
+
+  return (
+    <div>
+      <div className="section-header">
+        <h1>Usuarios</h1>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => (showForm && !editingId ? resetForm() : openCreate())}
+        >
+          {showForm && !editingId ? 'Cancelar' : '+ Nuevo usuario'}
+        </button>
+      </div>
+
+      <p className="muted">
+        Crea cuentas para el equipo, asigna rol de administrador y restablece contraseñas.
+      </p>
+
+      {formError && <p className="error-text admin-alert">{formError}</p>}
+
+      {showForm && (
+        <form className="form admin-form admin-form-wide" onSubmit={handleSubmit}>
+          <h2>{editingId ? 'Editar usuario' : 'Nuevo usuario'}</h2>
+
+          {!editingId && (
+            <>
+              <label>
+                Correo *
+                <input
+                  type="email"
+                  required
+                  value={form.email}
+                  onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                />
+              </label>
+              <label>
+                Contraseña *
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={form.password}
+                  onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                />
+              </label>
+            </>
+          )}
+
+          {editingId && (
+            <>
+              <p className="muted">
+                <strong>{form.email}</strong>
+              </p>
+              <label>
+                Nueva contraseña (opcional)
+                <input
+                  type="password"
+                  minLength={8}
+                  autoComplete="new-password"
+                  placeholder="Dejar vacío para no cambiar"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                />
+              </label>
+            </>
+          )}
+
+          <label>
+            Nombre
+            <input
+              value={form.full_name}
+              onChange={(e) => setForm((f) => ({ ...f, full_name: e.target.value }))}
+            />
+          </label>
+
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={form.is_admin}
+              disabled={editingId === currentUser?.id}
+              onChange={(e) => setForm((f) => ({ ...f, is_admin: e.target.checked }))}
+            />
+            Administrador (acceso al panel)
+          </label>
+
+          <div className="form-actions">
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              {submitting ? 'Guardando…' : editingId ? 'Actualizar' : 'Crear usuario'}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={resetForm}>
+              Cancelar
+            </button>
+          </div>
+        </form>
+      )}
+
+      {loading && <p className="muted">Cargando…</p>}
+
+      {!loading && users.length === 0 && !formError && (
+        <p className="muted">No hay usuarios registrados.</p>
+      )}
+
+      {users.length > 0 && (
+        <div className="admin-user-list">
+          {users.map((u) => (
+            <article key={u.id} className="admin-card admin-user-card">
+              <div className="admin-user-main">
+                <div>
+                  <strong>{u.full_name || u.email}</strong>
+                  {u.full_name && <p className="muted small">{u.email}</p>}
+                </div>
+                <div className="admin-user-badges">
+                  {u.is_admin ? (
+                    <span className="tag tag-info">Admin</span>
+                  ) : (
+                    <span className="tag tag-muted">Cliente</span>
+                  )}
+                  {u.id === currentUser?.id && <span className="tag tag-ok">Tú</span>}
+                </div>
+              </div>
+              <p className="muted small">
+                Registro: {new Date(u.created_at).toLocaleDateString('es-CO')}
+              </p>
+              <div className="admin-card-actions">
+                <button type="button" className="btn btn-ghost" onClick={() => startEdit(u)}>
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={u.id === currentUser?.id}
+                  onClick={() => toggleAdmin(u)}
+                >
+                  {u.is_admin ? 'Quitar admin' : 'Hacer admin'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost admin-btn-danger"
+                  disabled={u.id === currentUser?.id}
+                  onClick={() => handleDelete(u.id)}
+                >
+                  Eliminar
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
