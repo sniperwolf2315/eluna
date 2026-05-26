@@ -1,0 +1,14 @@
+# Eluna — Supabase local / deploy (project ref en dashboard)
+project_id = "mklpiarretlmlopwwfwu"
+
+[functions.wompi-checkout]
+verify_jwt = false
+
+[functions.wompi-webhook]
+verify_jwt = false
+
+[functions.wompi-sync-order]
+verify_jwt = false
+
+[functions.interrapidisimo-quote]
+verify_jwt = true

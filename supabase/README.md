@@ -9,6 +9,11 @@
 | **`storage.sql`** | Políticas del bucket `product-images`. |
 | **`seed.sql`** | Categorías y producto demo (opcional). |
 | **`make-admin.sql`** | Marca tu usuario como administrador. |
+| **`normalize-db.sql`** | Migración suave (columnas, RLS, RPC) sin borrar datos. |
+| **`fix-orders-admin.sql`** | RPC listar/actualizar pedidos para admin. |
+| **`diagnostico-pedidos.sql`** | Consultas rápidas de depuración. |
+
+**Edge Functions:** ver **`functions/README.md`** (Wompi, envíos). Config: `config.toml`.
 
 Los scripts sueltos (`add-*.sql`, `run-pending-migrations.sql`, etc.) están en **`archive/`** — ya no se usan; todo está en `schema.sql`.
 

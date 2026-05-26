@@ -1,14 +1,18 @@
 # Configurar Wompi en Eluna
 
+Guía detallada paso a paso: **[WOMPI_PASO_A_PASO.md](./WOMPI_PASO_A_PASO.md)**  
+Verificación rápida: `npm run check:wompi`
+
 [Wompi](https://wompi.co/) es la pasarela recomendada para Colombia (tarjeta, PSE, Nequi, Bancolombia, sin cuota mensual).
 
 ## 1. Cuenta Wompi
 
 1. Regístrate en [comercios.wompi.co](https://comercios.wompi.co/)
 2. Completa verificación del comercio
-3. En **Desarrolladores → Llaves** copia:
+3. Copia las llaves (ubicación según tu panel; ver [WOMPI_PASO_A_PASO.md](./WOMPI_PASO_A_PASO.md)):
+   - **Desarrollo → Desarrolladores** (activa **modo de pruebas** para ver `pub_test_`)
+   - o **Mi cuenta → Secretos para integración técnica**
    - **Llave pública** (`pub_test_…` o `pub_prod_…`)
-   - **Llave privada** (`prv_test_…`) — solo servidor
    - **Secreto de integridad** (`test_integrity_…` / `prod_integrity_…`)
    - **Secreto de eventos** (`test_events_…` / `prod_events_…`)
 
@@ -29,8 +33,8 @@ En **Supabase → Edge Functions → Secrets**:
 | `WOMPI_PUBLIC_KEY` | Misma llave pública |
 | `WOMPI_INTEGRITY_SECRET` | Secreto de integridad |
 | `WOMPI_EVENTS_SECRET` | Secreto de eventos |
-| `WOMPI_REDIRECT_BASE` | URL de tu tienda, ej. `http://localhost:5173` o `https://tu-dominio.com` |
-| `SUPABASE_SERVICE_ROLE_KEY` | Service role (Settings → API) — para webhook |
+| `WOMPI_REDIRECT_BASE` | URL **pública** de la tienda (`https://tu-dominio.com`). No uses `localhost` (Wompi responde 403) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Clave **secret** `sb_secret_…` (Settings → API). No la publishable |
 
 `SUPABASE_URL` ya lo inyecta Supabase en las funciones.
 
@@ -42,6 +46,7 @@ npx supabase link --project-ref TU_REF
 
 npx supabase functions deploy wompi-checkout --no-verify-jwt
 npx supabase functions deploy wompi-webhook --no-verify-jwt
+npx supabase functions deploy wompi-sync-order --no-verify-jwt
 ```
 
 `--no-verify-jwt` en el webhook permite que Wompi llame sin JWT de Supabase.
@@ -70,9 +75,23 @@ Checkout → crea pedido (pendiente) → /pedido/:id/pagar
          → firma en Edge Function → formulario Wompi
          → cliente paga → redirect a /pedido/:id?pago=wompi
          → webhook marca pedido como pagado
+         → (respaldo) redirect con ?id=TXN_ID → wompi-sync-order confirma el pago
 ```
 
 Si **no** configuras `VITE_WOMPI_PUBLIC_KEY`, el checkout solo crea el pedido sin pasarela (como antes).
+
+### Pedido sigue en «pendiente» tras pagar
+
+1. **Webhook (recomendado):** Wompi → Desarrollo → Programadores → **Eventos** → URL  
+   `https://TU_REF.supabase.co/functions/v1/wompi-webhook`  
+   Activa `transaction.updated` en **modo pruebas** (URL distinta a producción).
+2. **Secret:** `SUPABASE_SERVICE_ROLE_KEY` y `WOMPI_EVENTS_SECRET` en Supabase Edge Secrets.
+3. **Sin redirect en local:** Wompi no redirige a `localhost`; el webhook es obligatorio en desarrollo.
+4. **Sincronizar manualmente** (comprobante Wompi → Transacción #):
+
+```bash
+node scripts/sync-wompi-order.mjs PEDIDO_ID email@cliente.com 12101649-1779764455-40232
+```
 
 ## 7. Producción
 

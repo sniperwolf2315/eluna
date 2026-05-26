@@ -20,12 +20,52 @@ export async function fetchWompiCheckout(
     throw new Error('Supabase no configurado')
   }
 
+  const redirectBase =
+    typeof window !== 'undefined' ? window.location.origin.replace(/\/$/, '') : ''
+
   const { data, error } = await supabase.functions.invoke('wompi-checkout', {
-    body: { orderId, customerEmail },
+    body: { orderId, customerEmail, redirectBase },
   })
 
   if (error) throw error
   if (data?.error) throw new Error(String(data.error))
 
-  return data as WompiCheckoutParams
+  const raw = data as Record<string, unknown>
+  return {
+    publicKey: String(raw.publicKey ?? raw.public_key ?? ''),
+    currency: 'COP',
+    amountInCents: Number(raw.amountInCents ?? raw.amount_in_cents ?? 0),
+    reference: String(raw.reference ?? ''),
+    integritySignature: String(raw.integritySignature ?? raw.integrity_signature ?? ''),
+    redirectUrl: String(raw.redirectUrl ?? raw.redirect_url ?? ''),
+    customerEmail: String(raw.customerEmail ?? raw.customer_email ?? customerEmail),
+    customerName: raw.customerName ? String(raw.customerName) : undefined,
+    customerPhone: raw.customerPhone ? String(raw.customerPhone) : undefined,
+  }
+}
+
+export interface WompiSyncResult {
+  status?: string
+  updated?: boolean
+  alreadyPaid?: boolean
+  message?: string
+  error?: string
+}
+
+/** Consulta Wompi y marca el pedido pagado si la transacción está APPROVED. */
+export async function syncWompiOrderPayment(
+  orderId: string,
+  customerEmail: string,
+  wompiTransactionId: string
+): Promise<WompiSyncResult> {
+  if (!isSupabaseConfigured) {
+    throw new Error('Supabase no configurado')
+  }
+
+  const { data, error } = await supabase.functions.invoke('wompi-sync-order', {
+    body: { orderId, customerEmail, wompiTransactionId },
+  })
+
+  if (error) throw error
+  return (data ?? {}) as WompiSyncResult
 }

@@ -3,6 +3,7 @@ import { OrderStatusBadge } from '@/components/OrderStatusBadge'
 import { formatPrice } from '@/lib/format'
 import { fetchAllOrders } from '@/lib/orders'
 import { updateOrderStatusAdmin } from '@/lib/admin'
+import { formatSupabaseError } from '@/lib/supabaseError'
 import type { Order, OrderStatus } from '@/types/database'
 
 const statuses: OrderStatus[] = [
@@ -27,9 +28,11 @@ export function AdminOrdersPage() {
   const [error, setError] = useState<string | null>(null)
 
   function load() {
+    setLoading(true)
+    setError(null)
     fetchAllOrders()
       .then(setOrders)
-      .catch(() => setError('Error al cargar pedidos.'))
+      .catch((err) => setError(`Error al cargar pedidos. ${formatSupabaseError(err)}`))
       .finally(() => setLoading(false))
   }
 
@@ -43,14 +46,19 @@ export function AdminOrdersPage() {
       setOrders((prev) =>
         prev.map((o) => (o.id === orderId ? { ...o, status } : o))
       )
-    } catch {
-      alert('No se pudo actualizar el estado.')
+    } catch (err) {
+      alert(`No se pudo actualizar el estado. ${formatSupabaseError(err)}`)
     }
   }
 
   return (
     <div>
       <h1>Pedidos</h1>
+      <p className="muted small">
+        <button type="button" className="btn btn-ghost" onClick={load} disabled={loading}>
+          Actualizar
+        </button>
+      </p>
       {loading && <p className="muted">Cargando…</p>}
       {error && <p className="error-text">{error}</p>}
       {!loading && orders.length === 0 && (

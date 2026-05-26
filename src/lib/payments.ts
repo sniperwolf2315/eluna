@@ -15,3 +15,19 @@ export function buildWompiReference(orderId: string): string {
 export function copToWompiCents(amountCop: number): number {
   return Math.round(amountCop * 100)
 }
+
+/** Wompi/CloudFront devuelve 403 si redirect-url apunta a localhost o redes locales. */
+export function isBlockedWompiRedirectBase(base: string): boolean {
+  try {
+    const host = new URL(base).hostname.toLowerCase()
+    return (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host.endsWith('.local') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('10.')
+    )
+  } catch {
+    return true
+  }
+}

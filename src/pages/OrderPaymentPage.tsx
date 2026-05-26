@@ -95,11 +95,15 @@ export function OrderPaymentPage() {
       )}
 
       <p className="muted small" style={{ marginTop: '1.5rem' }}>
-        Al pagar serás redirigido a Wompi. El pedido quedará en estado pagado cuando se confirme el
-        pago (puede tardar unos segundos).
+        Al pagar en Wompi el pedido pasará a <strong>pagado</strong> por webhook (unos segundos). En
+        desarrollo local, Wompi no puede redirigir a localhost: después de pagar, abre el enlace de
+        abajo.
       </p>
-      <Link to={`/pedido/${order.id}?email=${encodeURIComponent(email)}`} className="btn btn-ghost">
-        Ver pedido sin pagar aún
+      <Link
+        to={`/pedido/${order.id}?email=${encodeURIComponent(email)}&pago=wompi`}
+        className="btn btn-ghost"
+      >
+        Ver pedido / volver a la tienda
       </Link>
     </div>
   )

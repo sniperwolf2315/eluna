@@ -16,27 +16,95 @@ async function sha256Hex(text: string): Promise<string> {
   return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+/** Quita espacios/comillas al pegar secrets en Supabase Dashboard */
+function cleanSecret(value: string | undefined): string | undefined {
+  if (!value) return value
+  return value.trim().replace(/^['"]|['"]$/g, '')
+}
+
+function integritySignatureFor(
+  reference: string,
+  amountInCents: number,
+  currency: string,
+  integritySecret: string
+): Promise<string> {
+  // Orden Wompi: referencia + monto + moneda + secreto (sin separadores)
+  const payload = `${reference}${amountInCents}${currency}${integritySecret}`
+  return sha256Hex(payload)
+}
+
+function getServiceRoleKey(): string | null {
+  const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  if (legacy) return legacy
+
+  const secretKeys = Deno.env.get('SUPABASE_SECRET_KEYS')
+  if (!secretKeys) return null
+
+  try {
+    const parsed = JSON.parse(secretKeys) as Record<string, unknown>
+    const candidates = [
+      parsed.service_role,
+      parsed.serviceRole,
+      parsed.sb_service_role,
+      parsed.service,
+    ]
+    for (const value of candidates) {
+      if (typeof value === 'string' && value.length > 20) return value
+    }
+    for (const value of Object.values(parsed)) {
+      if (typeof value === 'string' && value.length > 20) return value
+    }
+  } catch {
+    // ignore malformed JSON and fallback below
+  }
+  return null
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
   }
 
   try {
-    const { orderId, customerEmail } = await req.json()
+    const { orderId, customerEmail, redirectBase: clientRedirectBase } = await req.json()
     if (!orderId || !customerEmail) {
       return json({ error: 'orderId y customerEmail requeridos' }, 400)
     }
 
-    const publicKey = Deno.env.get('WOMPI_PUBLIC_KEY')
-    const integritySecret = Deno.env.get('WOMPI_INTEGRITY_SECRET')
+    const publicKey = cleanSecret(Deno.env.get('WOMPI_PUBLIC_KEY'))
+    const integritySecret = cleanSecret(Deno.env.get('WOMPI_INTEGRITY_SECRET'))
     const supabaseUrl = Deno.env.get('SUPABASE_URL')
-    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+    const serviceKey = getServiceRoleKey()
 
     if (!publicKey || !integritySecret) {
       return json({ error: 'Wompi no configurado en Secrets' }, 503)
     }
 
-    const supabase = createClient(supabaseUrl!, serviceKey!)
+    const isTestKey = publicKey.startsWith('pub_test_')
+    const isProdKey = publicKey.startsWith('pub_prod_')
+    if (isTestKey && !integritySecret.startsWith('test_integrity_')) {
+      return json(
+        {
+          error:
+            'WOMPI_INTEGRITY_SECRET debe empezar por test_integrity_ (copia el valor completo del panel Wompi en modo pruebas)',
+        },
+        503
+      )
+    }
+    if (isProdKey && !integritySecret.startsWith('prod_integrity_')) {
+      return json(
+        {
+          error:
+            'WOMPI_INTEGRITY_SECRET debe empezar por prod_integrity_ para llaves de producción',
+        },
+        503
+      )
+    }
+    if (!supabaseUrl || !serviceKey) {
+      return json({ error: 'Supabase service key no configurada en Secrets' }, 503)
+    }
+
+    const supabase = createClient(supabaseUrl, serviceKey)
     const { data: order, error } = await supabase
       .from('orders')
       .select('id, total, customer_email, customer_name, customer_phone, status')
@@ -55,25 +123,32 @@ Deno.serve(async (req) => {
       return json({ error: 'Este pedido ya está pagado' }, 409)
     }
 
-    const amountInCents = Math.round(Number(order.total) * 100)
+    const amountInCents = Math.round(parseFloat(String(order.total)) * 100)
     if (amountInCents < 1000) {
       return json({ error: 'Monto inválido para Wompi' }, 400)
     }
 
     const reference = `eluna-${order.id}`
     const currency = 'COP'
-    const integritySignature = await sha256Hex(
-      `${reference}${amountInCents}${currency}${integritySecret}`
+    const integritySignature = await integritySignatureFor(
+      reference,
+      amountInCents,
+      currency,
+      integritySecret
     )
 
-    const redirectBase =
-      Deno.env.get('WOMPI_REDIRECT_BASE')?.replace(/\/$/, '') ||
-      req.headers.get('origin')?.replace(/\/$/, '') ||
+    const redirectBase = (
+      Deno.env.get('WOMPI_REDIRECT_BASE') ||
+      (typeof clientRedirectBase === 'string' ? clientRedirectBase : '') ||
+      req.headers.get('origin') ||
       ''
+    ).replace(/\/$/, '')
 
-    const redirectUrl = redirectBase
-      ? `${redirectBase}/pedido/${order.id}?email=${encodeURIComponent(order.customer_email)}&pago=wompi`
-      : ''
+    // CloudFront de Wompi bloquea redirect-url con localhost (403). Solo URLs públicas.
+    const redirectUrl =
+      redirectBase && !isBlockedRedirectBase(redirectBase)
+        ? `${redirectBase}/pedido/${order.id}?email=${encodeURIComponent(order.customer_email)}&pago=wompi`
+        : ''
 
     await supabase
       .from('orders')
@@ -95,6 +170,21 @@ Deno.serve(async (req) => {
     return json({ error: String(e) }, 500)
   }
 })
+
+function isBlockedRedirectBase(base: string): boolean {
+  try {
+    const host = new URL(base).hostname.toLowerCase()
+    return (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host.endsWith('.local') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('10.')
+    )
+  } catch {
+    return true
+  }
+}
 
 function json(body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), {

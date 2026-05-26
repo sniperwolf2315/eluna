@@ -1,11 +1,9 @@
 /**
  * Webhook de eventos Wompi → marca pedido como pagado.
  * Secrets: WOMPI_EVENTS_SECRET, SUPABASE_SERVICE_ROLE_KEY
- *
- * En Wompi Dashboard → Desarrolladores → URL de eventos:
- * https://TU_REF.supabase.co/functions/v1/wompi-webhook
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
+import { getServiceRoleKey, orderIdFromReference } from '../_shared/wompi.ts'
 
 async function sha256Hex(text: string): Promise<string> {
   const data = new TextEncoder().encode(text)
@@ -13,9 +11,37 @@ async function sha256Hex(text: string): Promise<string> {
   return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-function orderIdFromReference(reference: string): string | null {
-  const m = /^eluna-([0-9a-f-]{36})/i.exec(reference)
-  return m?.[1] ?? null
+function getNestedValue(obj: unknown, path: string): string {
+  const parts = path.split('.')
+  let current: unknown = obj
+  for (const part of parts) {
+    if (current == null || typeof current !== 'object') return ''
+    current = (current as Record<string, unknown>)[part]
+  }
+  return String(current ?? '')
+}
+
+async function verifyWompiChecksum(
+  payload: {
+    data?: unknown
+    signature?: { checksum?: string; properties?: string[] }
+    timestamp?: number
+  },
+  eventsSecret: string
+): Promise<boolean> {
+  const checksum = payload.signature?.checksum
+  const properties = payload.signature?.properties
+  if (!checksum || !properties?.length) return true
+
+  let concat = ''
+  for (const prop of properties) {
+    concat += getNestedValue(payload.data, prop)
+  }
+  concat += String(payload.timestamp ?? '')
+  concat += eventsSecret
+
+  const expected = await sha256Hex(concat)
+  return expected.toLowerCase() === checksum.toLowerCase()
 }
 
 Deno.serve(async (req) => {
@@ -23,63 +49,59 @@ Deno.serve(async (req) => {
     return new Response('Method not allowed', { status: 405 })
   }
 
-  const eventsSecret = Deno.env.get('WOMPI_EVENTS_SECRET')
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  const eventsSecret = Deno.env.get('WOMPI_EVENTS_SECRET')?.trim().replace(/^['"]|['"]$/g, '')
+  const serviceKey = getServiceRoleKey()
   const supabaseUrl = Deno.env.get('SUPABASE_URL')
 
   if (!serviceKey || !supabaseUrl) {
+    console.error('wompi-webhook: falta SUPABASE_SERVICE_ROLE_KEY o SUPABASE_URL')
     return new Response('Server misconfigured', { status: 500 })
   }
 
-  const rawBody = await req.text()
   let payload: {
     event?: string
+    environment?: string
     data?: { transaction?: { id?: string; status?: string; reference?: string } }
-    signature?: { checksum?: string }
+    signature?: { checksum?: string; properties?: string[] }
     timestamp?: number
   }
 
   try {
-    payload = JSON.parse(rawBody)
+    payload = JSON.parse(await req.text())
   } catch {
     return new Response('Invalid JSON', { status: 400 })
   }
 
-  if (eventsSecret && payload.signature?.checksum) {
-    const tx = payload.data?.transaction as Record<string, unknown> | undefined
-    const values = tx
-      ? Object.keys(tx)
-          .sort()
-          .map((k) => String(tx[k] ?? ''))
-          .join('')
-      : ''
-    const concat = `${values}${payload.timestamp ?? ''}${eventsSecret}`
-    const expected = await sha256Hex(concat)
-    if (expected !== payload.signature.checksum) {
-      console.warn('Wompi webhook: checksum no coincide; revisa WOMPI_EVENTS_SECRET')
+  if (eventsSecret) {
+    const valid = await verifyWompiChecksum(payload, eventsSecret)
+    if (!valid) {
+      console.warn('wompi-webhook: checksum inválido — revisa WOMPI_EVENTS_SECRET')
     }
+  } else {
+    console.warn('wompi-webhook: WOMPI_EVENTS_SECRET no configurado')
   }
 
   const event = payload.event
   const tx = payload.data?.transaction
+  console.log('wompi-webhook', { event, status: tx?.status, reference: tx?.reference })
+
   if (!tx?.reference) {
     return new Response('ok', { status: 200 })
   }
 
-  const approved =
-    event === 'transaction.updated' && tx.status === 'APPROVED'
-
+  const approved = event === 'transaction.updated' && tx.status === 'APPROVED'
   if (!approved) {
     return new Response('ok', { status: 200 })
   }
 
   const orderId = orderIdFromReference(tx.reference)
   if (!orderId) {
+    console.warn('wompi-webhook: referencia no reconocida', tx.reference)
     return new Response('ok', { status: 200 })
   }
 
   const supabase = createClient(supabaseUrl, serviceKey)
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('orders')
     .update({
       status: 'pagado',
@@ -87,11 +109,18 @@ Deno.serve(async (req) => {
       payment_reference: tx.id ?? tx.reference,
     })
     .eq('id', orderId)
-    .eq('status', 'pendiente')
+    .select('id')
+    .maybeSingle()
 
   if (error) {
     console.error('wompi-webhook update', error)
     return new Response('DB error', { status: 500 })
+  }
+
+  if (!data) {
+    console.warn('wompi-webhook: pedido no encontrado en DB', orderId)
+  } else {
+    console.log('wompi-webhook: pedido marcado pagado', orderId)
   }
 
   return new Response('ok', { status: 200 })

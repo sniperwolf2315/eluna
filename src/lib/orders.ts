@@ -10,10 +10,12 @@ export async function createOrder(
 ): Promise<string> {
   const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0)
   const total = subtotal + shipping.cost
+  const orderId = crypto.randomUUID()
 
-  const { data: order, error: orderError } = await supabase
+  const { error: orderError } = await supabase
     .from('orders')
     .insert({
+      id: orderId,
       user_id: userId,
       status: 'pendiente',
       customer_name: form.customerName,
@@ -29,13 +31,11 @@ export async function createOrder(
       shipping_carrier: shipping.carrier,
       total,
     })
-    .select('id')
-    .single()
 
   if (orderError) throw orderError
 
   const orderItems = items.map((item) => ({
-    order_id: order.id,
+    order_id: orderId,
     product_id: item.productId,
     variant_id: item.variantId || null,
     size_label: item.sizeLabel,
@@ -48,7 +48,7 @@ export async function createOrder(
   const { error: itemsError } = await supabase.from('order_items').insert(orderItems)
   if (itemsError) throw itemsError
 
-  return order.id as string
+  return orderId
 }
 
 export async function fetchOrderById(
@@ -83,7 +83,35 @@ export async function fetchOrderById(
   return data as Order | null
 }
 
+function parseOrdersRpcData(data: unknown): Order[] | null {
+  if (data == null) return []
+  if (Array.isArray(data)) return data as Order[]
+  if (typeof data === 'string') {
+    try {
+      const parsed = JSON.parse(data) as unknown
+      return Array.isArray(parsed) ? (parsed as Order[]) : null
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
 export async function fetchAllOrders(): Promise<Order[]> {
+  const { data: rpcData, error: rpcError } = await supabase.rpc('get_orders_for_admin')
+
+  if (rpcError) {
+    const msg = rpcError.message?.toLowerCase() ?? ''
+    if (msg.includes('forbidden')) {
+      throw new Error(
+        'Tu usuario no tiene permisos de admin en la base de datos. Ejecuta supabase/make-admin.sql con tu correo y vuelve a iniciar sesión.'
+      )
+    }
+  } else {
+    const parsed = parseOrdersRpcData(rpcData)
+    if (parsed) return parsed
+  }
+
   const { data, error } = await supabase
     .from('orders')
     .select('*, order_items (*)')

@@ -9,7 +9,7 @@ Tienda e-commerce con **React + Vite + TypeScript + Supabase**, pensada para des
 | Frontend | React 19, Vite 6, React Router |
 | Backend | Supabase (Postgres, Auth, Storage) |
 | Hosting | Cloudflare Pages / Netlify / Vercel |
-| Pagos | Wompi o Mercado Pago (próximo paso) |
+| Pagos | Wompi (Checkout Web + webhook) |
 
 ## Estructura del proyecto
 
@@ -22,12 +22,19 @@ ELUNA/
 │   ├── pages/          # Tienda pública
 │   └── pages/admin/    # Panel administrador
 ├── supabase/
+│   ├── functions/      # Edge Functions (Wompi, envíos)
 │   ├── reset.sql       # Borrar todo (solo dev)
 │   ├── schema.sql      # Esquema completo (prod y dev)
+│   ├── normalize-db.sql
+│   ├── fix-orders-admin.sql
 │   ├── storage.sql     # Políticas del bucket de imágenes
 │   ├── seed.sql        # Datos demo (opcional)
 │   ├── make-admin.sql  # Promover usuario a admin
 │   └── README.md       # Orden de ejecución y migraciones
+├── docs/
+│   ├── PAGOS_WOMPI.md
+│   └── WOMPI_PASO_A_PASO.md
+├── scripts/            # Verificación DB y pruebas Wompi
 ├── public/
 └── .env.example
 ```
@@ -68,7 +75,8 @@ cp .env.example .env
 
 **Reorganizar tablas (mantiene admin y bucket):** `reset.sql` → `schema.sql`. Detalle en `supabase/README.md`.
 
-**Producción, Wompi e Inter Rapidísimo (y clonar para más tiendas):** ver `docs/PRODUCCION_Y_CATALOGO_TIENDAS.txt`.
+**Pagos Wompi:** `docs/PAGOS_WOMPI.md` y `docs/WOMPI_PASO_A_PASO.md` · `npm run check:wompi`  
+**Producción e Inter Rapidísimo:** `docs/PRODUCCION_Y_CATALOGO_TIENDAS.txt`
 
 ## 4. Desarrollo local
 
@@ -85,7 +93,8 @@ Abre http://localhost:5173
 | `/productos/:slug` | Detalle |
 | `/carrito` | Carrito |
 | `/checkout` | Checkout |
-| `/pedido/:id` | Confirmación |
+| `/pedido/:id/pagar` | Pago con Wompi |
+| `/pedido/:id` | Estado del pedido |
 | `/admin/login` | Login admin |
 | `/admin` | Pedidos |
 | `/admin/productos` | CRUD productos |
@@ -118,10 +127,12 @@ git push -u origin main
 
 ```
 VITE_SUPABASE_URL=https://xxx.supabase.co
-VITE_SUPABASE_ANON_KEY=eyJ...
+VITE_SUPABASE_ANON_KEY=sb_publishable_...
+VITE_WOMPI_PUBLIC_KEY=pub_prod_...
 ```
 
-5. Deploy. Tu tienda quedará en `https://eluna.pages.dev` (o tu dominio custom).
+5. Despliega las Edge Functions de Wompi en Supabase (ver `supabase/functions/README.md`).
+6. Deploy. Tu tienda quedará en `https://eluna.pages.dev` (o tu dominio custom).
 
 ### SPA (rutas de React)
 
@@ -154,7 +165,7 @@ Supabase usa Postgres estándar. Para migrar:
 
 ## Próximos pasos
 
-- [x] Integrar **Wompi** en checkout (configurar llaves: `docs/PAGOS_WOMPI.md`)
+- [x] Integrar **Wompi** en checkout (`docs/PAGOS_WOMPI.md`, funciones en `supabase/functions/`)
 - [ ] Correo de confirmación de pedido (Supabase Edge Functions o Resend)
 - [ ] Dominio propio en Cloudflare
 - [ ] Optimizar imágenes (WebP) al subir
@@ -166,6 +177,10 @@ Supabase usa Postgres estándar. Para migrar:
 | `npm run dev` | Servidor de desarrollo |
 | `npm run build` | Build de producción |
 | `npm run preview` | Vista previa del build |
+| `npm run verify:db` | Comprueba conexión Supabase |
+| `npm run health:db` | Chequeo catálogo, pedidos y RPC |
+| `npm run check:wompi` | Verifica `.env` y URL del webhook |
+| `npm run test:wompi` | Prueba crear pedido + `wompi-checkout` |
 
 ## Licencia
 

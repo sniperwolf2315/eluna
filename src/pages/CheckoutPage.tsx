@@ -218,6 +218,12 @@ export function CheckoutPage() {
 
     }
 
+    const email = form.customerEmail.trim()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      setError('Usa un correo válido (ej. nombre@gmail.com). Correos como mig@mig pueden fallar en Wompi.')
+      return
+    }
+
     setSubmitting(true)
 
     setError(null)

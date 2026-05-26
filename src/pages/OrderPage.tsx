@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { OrderStatusBadge } from '@/components/OrderStatusBadge'
 import { formatPrice } from '@/lib/format'
 import { isWompiConfigured } from '@/lib/payments'
 import { fetchOrderById } from '@/lib/orders'
+import { syncWompiOrderPayment } from '@/lib/wompi'
 import type { Order } from '@/types/database'
 
 export function OrderPage() {
@@ -11,20 +12,67 @@ export function OrderPage() {
   const [searchParams] = useSearchParams()
   const email = searchParams.get('email') ?? undefined
   const returnedFromWompi = searchParams.get('pago') === 'wompi'
+  const wompiTransactionId = searchParams.get('id') ?? undefined
   const [order, setOrder] = useState<Order | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [syncing, setSyncing] = useState(false)
+  const [syncMessage, setSyncMessage] = useState<string | null>(null)
+
+  const loadOrder = useCallback(() => {
+    if (!id) return Promise.resolve()
+    return fetchOrderById(id, email)
+      .then((data) => {
+        if (!data) setError('Pedido no encontrado.')
+        else {
+          setError(null)
+          setOrder(data)
+        }
+      })
+      .catch(() => setError('No se pudo cargar el pedido.'))
+  }, [id, email])
 
   useEffect(() => {
     if (!id) return
-    fetchOrderById(id, email)
-      .then((data) => {
-        if (!data) setError('Pedido no encontrado.')
-        else setOrder(data)
+    setLoading(true)
+    loadOrder().finally(() => setLoading(false))
+  }, [id, loadOrder])
+
+  useEffect(() => {
+    if (!id || !email || !wompiTransactionId || !isWompiConfigured()) return
+    if (order?.status === 'pagado') return
+
+    let cancelled = false
+    setSyncing(true)
+    setSyncMessage(null)
+
+    syncWompiOrderPayment(id, email, wompiTransactionId)
+      .then(async (result) => {
+        if (cancelled) return
+        if (result.updated || result.alreadyPaid) {
+          await loadOrder()
+          setSyncMessage('Pago confirmado.')
+        } else if (result.message) {
+          setSyncMessage(result.message)
+        } else if (result.status && result.status !== 'APPROVED') {
+          setSyncMessage(`Estado en Wompi: ${result.status}`)
+        }
       })
-      .catch(() => setError('No se pudo cargar el pedido.'))
-      .finally(() => setLoading(false))
-  }, [id, email])
+      .catch(() => {
+        if (!cancelled) {
+          setSyncMessage(
+            'No se pudo verificar el pago automáticamente. Configura el webhook en Wompi o usa Actualizar en unos segundos.'
+          )
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setSyncing(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [id, email, wompiTransactionId, order?.status, loadOrder])
 
   if (loading) return <div className="page"><p className="muted">Cargando…</p></div>
   if (error || !order) {
@@ -42,12 +90,20 @@ export function OrderPage() {
       <p className="muted">Referencia: <code>{order.id.slice(0, 8)}…</code></p>
       <OrderStatusBadge status={order.status} />
 
+      {syncing && (
+        <p className="muted" role="status">Verificando pago con Wompi…</p>
+      )}
+      {syncMessage && !syncing && (
+        <p className="muted" role="status">{syncMessage}</p>
+      )}
+
       {order.status === 'pendiente' && isWompiConfigured() && email && (
         <div className="admin-alert" role="status">
           {returnedFromWompi ? (
             <p>
-              Si acabas de pagar en Wompi, el estado puede actualizarse en unos segundos. Recarga
-              esta página.
+              {wompiTransactionId
+                ? 'Confirmando tu pago con Wompi…'
+                : 'Si pagaste en Wompi, el estado se actualiza por webhook. En local sin redirección, configura la URL de eventos en el panel Wompi (ver docs/PAGOS_WOMPI.md).'}
             </p>
           ) : (
             <p>Este pedido está pendiente de pago.</p>
@@ -90,9 +146,14 @@ export function OrderPage() {
         <p>{order.customer_email}</p>
       </section>
 
-      <Link to="/productos" className="btn btn-primary">
-        Seguir comprando
-      </Link>
+      <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <Link to="/" className="btn btn-ghost">
+          Volver a la tienda
+        </Link>
+        <Link to="/productos" className="btn btn-primary">
+          Seguir comprando
+        </Link>
+      </div>
     </div>
   )
 }

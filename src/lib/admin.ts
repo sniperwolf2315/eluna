@@ -298,6 +298,13 @@ export async function updateOrderStatusAdmin(
   orderId: string,
   status: OrderStatus
 ): Promise<void> {
+  const { error: rpcError } = await supabase.rpc('update_order_status_admin', {
+    p_order_id: orderId,
+    p_status: status,
+  })
+
+  if (!rpcError) return
+
   const { error } = await supabase.from('orders').update({ status }).eq('id', orderId)
   if (error) throw error
 }

@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "verify:db": "node scripts/verify-supabase.mjs",
-    "health:db": "node scripts/health-check.mjs"
+    "health:db": "node scripts/health-check.mjs",
+    "check:wompi": "node scripts/check-wompi-setup.mjs",
+    "test:wompi": "node scripts/test-wompi-checkout.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

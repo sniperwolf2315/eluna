@@ -321,7 +321,9 @@ create policy "orders_select_own"
 
 create policy "orders_admin_update"
   on public.orders for update
-  using (public.is_admin());
+  to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
 
 create policy "order_items_insert_with_order"
   on public.order_items
