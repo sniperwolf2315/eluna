@@ -5,10 +5,12 @@ import { formatPrice } from '@/lib/format'
 import {
   createProduct,
   deleteProduct,
+  deleteProductImage,
   fetchAdminProducts,
   fetchCategories,
+  MAX_PRODUCT_IMAGES,
   updateProduct,
-  uploadProductImage,
+  uploadProductImages,
   variantsFromProduct,
   type VariantInput,
 } from '@/lib/admin'
@@ -21,7 +23,8 @@ import {
   type SizeScheme,
 } from '@/lib/sizes'
 import type { Category, DispatchMode, Supplier } from '@/types/database'
-import { getAvailableStock, getPrimaryImage } from '@/lib/products'
+import { getAvailableStock, getPrimaryImage, getProductImages } from '@/lib/products'
+import { formatSupabaseError } from '@/lib/supabaseError'
 import type { Product } from '@/types/database'
 
 const emptyProduct = {
@@ -46,7 +49,9 @@ export function AdminProductsPage() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState(emptyProduct)
   const [variantRows, setVariantRows] = useState<VariantInput[]>([])
-  const [imageFile, setImageFile] = useState<File | null>(null)
+  const [newImageFiles, setNewImageFiles] = useState<File[]>([])
+  const [imageIdsToDelete, setImageIdsToDelete] = useState<string[]>([])
+  const [newImagePreviews, setNewImagePreviews] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [filterCategory, setFilterCategory] = useState('')
 
@@ -102,7 +107,12 @@ export function AdminProductsPage() {
       supplierId: activeSuppliers[0]?.id ?? '',
     })
     setVariantRows([])
-    setImageFile(null)
+    setNewImageFiles([])
+    setImageIdsToDelete([])
+    setNewImagePreviews((urls) => {
+      urls.forEach((u) => URL.revokeObjectURL(u))
+      return []
+    })
     setShowForm(false)
   }
 
@@ -121,8 +131,45 @@ export function AdminProductsPage() {
       supplierId: p.supplier_id ?? '',
     })
     setVariantRows(scheme === 'none' ? [] : variantsFromProduct(p))
-    setImageFile(null)
+    setNewImageFiles([])
+    setImageIdsToDelete([])
+    setNewImagePreviews((urls) => {
+      urls.forEach((u) => URL.revokeObjectURL(u))
+      return []
+    })
     setShowForm(true)
+  }
+
+  function handlePickImages(files: FileList | null) {
+    if (!files?.length) return
+    const editingProduct = editingId ? products.find((p) => p.id === editingId) : null
+    const kept =
+      editingProduct?.product_images?.filter((img) => !imageIdsToDelete.includes(img.id))
+        .length ?? 0
+    const slotsLeft = MAX_PRODUCT_IMAGES - kept - newImageFiles.length
+    if (slotsLeft <= 0) {
+      alert(`Máximo ${MAX_PRODUCT_IMAGES} imágenes por producto.`)
+      return
+    }
+    const picked = Array.from(files).slice(0, slotsLeft)
+    setNewImageFiles((prev) => [...prev, ...picked])
+    setNewImagePreviews((prev) => [
+      ...prev,
+      ...picked.map((f) => URL.createObjectURL(f)),
+    ])
+  }
+
+  function removeNewImage(index: number) {
+    setNewImageFiles((prev) => prev.filter((_, i) => i !== index))
+    setNewImagePreviews((prev) => {
+      const removed = prev[index]
+      if (removed) URL.revokeObjectURL(removed)
+      return prev.filter((_, i) => i !== index)
+    })
+  }
+
+  function markImageForDelete(imageId: string) {
+    setImageIdsToDelete((prev) => [...prev, imageId])
   }
 
   function handleSchemeChange(scheme: SizeScheme) {
@@ -146,6 +193,21 @@ export function AdminProductsPage() {
       return
     }
 
+    const keptImages =
+      editingId && editingProduct
+        ? getProductImages(editingProduct).filter((img) => !imageIdsToDelete.includes(img.id))
+            .length
+        : 0
+    const totalImages = keptImages + newImageFiles.length
+    if (!editingId && totalImages === 0) {
+      alert('Añade al menos una imagen del producto.')
+      return
+    }
+    if (totalImages > MAX_PRODUCT_IMAGES) {
+      alert(`Máximo ${MAX_PRODUCT_IMAGES} imágenes por producto.`)
+      return
+    }
+
     setSubmitting(true)
     try {
       const input = {
@@ -163,15 +225,18 @@ export function AdminProductsPage() {
 
       if (editingId) {
         await updateProduct(editingId, input)
-        if (imageFile) await uploadProductImage(editingId, imageFile)
+        for (const imageId of imageIdsToDelete) {
+          await deleteProductImage(imageId, editingId)
+        }
+        await uploadProductImages(editingId, newImageFiles)
       } else {
         const product = await createProduct(input)
-        if (imageFile) await uploadProductImage(product.id, imageFile)
+        await uploadProductImages(product.id, newImageFiles)
       }
       resetForm()
       load()
-    } catch {
-      alert('Error al guardar. Ejecuta supabase/schema.sql (ver supabase/README.md).')
+    } catch (err) {
+      alert(`Error al guardar. ${formatSupabaseError(err)}`)
     } finally {
       setSubmitting(false)
     }
@@ -190,6 +255,15 @@ export function AdminProductsPage() {
   const filtered = filterCategory
     ? products.filter((p) => p.category_id === filterCategory)
     : products
+
+  const editingProduct = editingId
+    ? products.find((p) => p.id === editingId)
+    : null
+  const existingImages =
+    editingProduct && editingId
+      ? getProductImages(editingProduct).filter((img) => !imageIdsToDelete.includes(img.id))
+      : []
+  const imageSlotsLeft = MAX_PRODUCT_IMAGES - existingImages.length - newImageFiles.length
 
   return (
     <div>
@@ -385,14 +459,67 @@ export function AdminProductsPage() {
             />
             Visible en catálogo (activo)
           </label>
-          <label>
-            {editingId ? 'Nueva imagen (opcional)' : 'Imagen'}
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
-            />
-          </label>
+          <fieldset className="admin-images-fieldset">
+            <legend>
+              Imágenes ({existingImages.length + newImageFiles.length}/{MAX_PRODUCT_IMAGES})
+            </legend>
+            <p className="muted small">
+              La primera imagen es la principal en el catálogo. En la ficha del producto el
+              cliente puede deslizar o elegir entre todas.
+            </p>
+
+            {(existingImages.length > 0 || newImagePreviews.length > 0) && (
+              <div className="admin-image-grid">
+                {existingImages.map((img) => (
+                  <div key={img.id} className="admin-image-slot">
+                    <img src={img.url} alt="" />
+                    {img.is_primary && <span className="admin-image-badge">Principal</span>}
+                    <button
+                      type="button"
+                      className="admin-image-remove"
+                      onClick={() => markImageForDelete(img.id)}
+                      aria-label="Quitar imagen"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+                {newImagePreviews.map((url, i) => (
+                  <div key={url} className="admin-image-slot admin-image-slot--new">
+                    <img src={url} alt="" />
+                    <span className="admin-image-badge">Nueva</span>
+                    <button
+                      type="button"
+                      className="admin-image-remove"
+                      onClick={() => removeNewImage(i)}
+                      aria-label="Quitar imagen nueva"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <label className="admin-image-upload">
+              Añadir imágenes
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                disabled={imageSlotsLeft <= 0}
+                onChange={(e) => {
+                  handlePickImages(e.target.files)
+                  e.target.value = ''
+                }}
+              />
+            </label>
+            {imageSlotsLeft <= 0 ? (
+              <p className="muted small">Límite de {MAX_PRODUCT_IMAGES} imágenes alcanzado.</p>
+            ) : (
+              <p className="muted small">Puedes añadir {imageSlotsLeft} imagen(es) más.</p>
+            )}
+          </fieldset>
           <div className="form-actions">
             <button type="submit" className="btn btn-primary" disabled={submitting}>
               {submitting ? 'Guardando…' : editingId ? 'Actualizar' : 'Crear producto'}

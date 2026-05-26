@@ -2,7 +2,10 @@ import { supabase } from '@/lib/supabase'
 import { slugify } from '@/lib/format'
 import { DEFAULT_STORE_ORIGIN_CITY } from '@/lib/dispatch'
 import { getSizesForScheme, type SizeScheme } from '@/lib/sizes'
+import { MAX_PRODUCT_IMAGES } from '@/lib/products'
 import type { Category, DispatchMode, OrderStatus, Product } from '@/types/database'
+
+export { MAX_PRODUCT_IMAGES }
 
 const productSelectBase = `*, product_images ( * ), product_variants ( * ), categories ( * )`
 const productSelectWithSuppliers = `${productSelectBase}, suppliers ( * )`
@@ -215,12 +218,42 @@ export async function deleteProduct(id: string): Promise<void> {
   if (error) throw error
 }
 
-export async function uploadProductImage(
+async function countProductImages(productId: string): Promise<number> {
+  const { count, error } = await supabase
+    .from('product_images')
+    .select('id', { count: 'exact', head: true })
+    .eq('product_id', productId)
+
+  if (error) throw error
+  return count ?? 0
+}
+
+async function ensurePrimaryProductImage(productId: string): Promise<void> {
+  const { data, error } = await supabase
+    .from('product_images')
+    .select('id, is_primary')
+    .eq('product_id', productId)
+    .order('sort_order', { ascending: true })
+
+  if (error) throw error
+  if (!data?.length) return
+  if (data.some((row) => row.is_primary)) return
+
+  const { error: updateError } = await supabase
+    .from('product_images')
+    .update({ is_primary: true })
+    .eq('id', data[0].id)
+
+  if (updateError) throw updateError
+}
+
+async function uploadOneProductImage(
   productId: string,
-  file: File
+  file: File,
+  options: { isPrimary: boolean; sortOrder: number }
 ): Promise<string> {
   const ext = file.name.split('.').pop() ?? 'jpg'
-  const path = `${productId}/${Date.now()}.${ext}`
+  const path = `${productId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
 
   const { error: uploadError } = await supabase.storage
     .from('product-images')
@@ -231,16 +264,99 @@ export async function uploadProductImage(
   const { data: urlData } = supabase.storage.from('product-images').getPublicUrl(path)
   const url = urlData.publicUrl
 
+  if (options.isPrimary) {
+    const { error: clearPrimaryError } = await supabase
+      .from('product_images')
+      .update({ is_primary: false })
+      .eq('product_id', productId)
+    if (clearPrimaryError) throw clearPrimaryError
+  }
+
   const { error: imgError } = await supabase.from('product_images').insert({
     product_id: productId,
     url,
     alt_text: file.name,
-    is_primary: true,
-    sort_order: 0,
+    is_primary: options.isPrimary,
+    sort_order: options.sortOrder,
   })
 
   if (imgError) throw imgError
   return url
+}
+
+/** @deprecated Usa uploadProductImages */
+export async function uploadProductImage(productId: string, file: File): Promise<string> {
+  await uploadProductImages(productId, [file])
+  return getPrimaryImageUrl(productId)
+}
+
+async function getPrimaryImageUrl(productId: string): Promise<string> {
+  const { data, error } = await supabase
+    .from('product_images')
+    .select('url')
+    .eq('product_id', productId)
+    .eq('is_primary', true)
+    .maybeSingle()
+
+  if (error) throw error
+  if (data?.url) return data.url
+
+  const { data: first, error: firstError } = await supabase
+    .from('product_images')
+    .select('url')
+    .eq('product_id', productId)
+    .order('sort_order', { ascending: true })
+    .limit(1)
+    .maybeSingle()
+
+  if (firstError) throw firstError
+  return first?.url ?? ''
+}
+
+export async function uploadProductImages(
+  productId: string,
+  files: File[]
+): Promise<void> {
+  if (files.length === 0) return
+
+  const current = await countProductImages(productId)
+  const allowed = Math.max(0, MAX_PRODUCT_IMAGES - current)
+  const batch = files.slice(0, allowed)
+
+  if (batch.length === 0) {
+    throw new Error(`Máximo ${MAX_PRODUCT_IMAGES} imágenes por producto.`)
+  }
+  if (batch.length < files.length) {
+    throw new Error(
+      `Solo puedes añadir ${allowed} imagen(es) más (máximo ${MAX_PRODUCT_IMAGES} en total).`
+    )
+  }
+
+  const { data: existingRows, error: existingError } = await supabase
+    .from('product_images')
+    .select('is_primary')
+    .eq('product_id', productId)
+
+  if (existingError) throw existingError
+  const hasPrimary = existingRows?.some((row) => row.is_primary) ?? false
+
+  for (let i = 0; i < batch.length; i++) {
+    await uploadOneProductImage(productId, batch[i], {
+      isPrimary: !hasPrimary && i === 0,
+      sortOrder: current + i,
+    })
+  }
+
+  await ensurePrimaryProductImage(productId)
+}
+
+export async function deleteProductImage(
+  imageId: string,
+  productId: string
+): Promise<void> {
+  const { error } = await supabase.from('product_images').delete().eq('id', imageId)
+  if (error) throw error
+  await ensurePrimaryProductImage(productId)
 }
 
 export async function fetchCategories(): Promise<Category[]> {

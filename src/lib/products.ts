@@ -1,6 +1,8 @@
 import { supabase } from '@/lib/supabase'
 import type { ProductSort } from '@/types/catalog'
-import type { Product } from '@/types/database'
+import type { Product, ProductImage } from '@/types/database'
+
+export const MAX_PRODUCT_IMAGES = 5
 
 const productSelectBase = `
   *,
@@ -87,8 +89,15 @@ export async function fetchProductBySlug(slug: string): Promise<Product | null> 
   return fallback as Product | null
 }
 
+export function getProductImages(product: Product): ProductImage[] {
+  return [...(product.product_images ?? [])].sort((a, b) => {
+    if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order
+    if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1
+    return new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+  })
+}
+
 export function getPrimaryImage(product: Product): string | null {
-  const images = product.product_images ?? []
-  const primary = images.find((i) => i.is_primary) ?? images[0]
-  return primary?.url ?? null
+  const images = getProductImages(product)
+  return images[0]?.url ?? null
 }

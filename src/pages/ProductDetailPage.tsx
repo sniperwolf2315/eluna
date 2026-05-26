@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useCart } from '@/context/CartContext'
+import { ProductImageGallery } from '@/components/ProductImageGallery'
 import { SizePicker } from '@/components/SizePicker'
 import { formatPrice } from '@/lib/format'
 import {
   fetchProductBySlug,
   getAvailableStock,
   getPrimaryImage,
+  getProductImages,
   productHasSizes,
 } from '@/lib/products'
 import type { Product, ProductVariant } from '@/types/database'
@@ -21,6 +23,10 @@ export function ProductDetailPage() {
   const [added, setAdded] = useState(false)
 
   const hasSizes = product ? productHasSizes(product) : false
+  const galleryImages = useMemo(
+    () => (product ? getProductImages(product) : []),
+    [product]
+  )
   const inStockVariants = useMemo(
     () => (product?.product_variants ?? []).filter((v) => v.stock > 0),
     [product]
@@ -82,13 +88,7 @@ export function ProductDetailPage() {
 
   return (
     <div className="page product-detail">
-      <div className="product-detail-image">
-        {imageUrl ? (
-          <img src={imageUrl} alt={product.name} />
-        ) : (
-          <div className="product-card-placeholder">Sin imagen</div>
-        )}
-      </div>
+      <ProductImageGallery images={galleryImages} productName={product.name} />
       <div className="product-detail-info">
         <Link to="/productos" className="breadcrumb">← Catálogo</Link>
         <h1>{product.name}</h1>
