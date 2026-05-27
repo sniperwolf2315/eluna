@@ -1,4 +1,5 @@
 import { Link, Navigate, Outlet } from 'react-router-dom'
+import { BrandLogo } from '@/components/BrandLogo'
 import { useAuth } from '@/context/AuthContext'
 
 export function AdminLayout() {
@@ -15,9 +16,7 @@ export function AdminLayout() {
   return (
     <div className="admin">
       <aside className="admin-sidebar">
-        <Link to="/" className="logo">
-          Eluna
-        </Link>
+        <BrandLogo to="/" />
         <p className="admin-label">Panel</p>
         <nav>
           <Link to="/admin">Pedidos</Link>

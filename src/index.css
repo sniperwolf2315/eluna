@@ -76,6 +76,101 @@ code {
   text-decoration: none;
 }
 
+.brand-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  line-height: 1;
+}
+
+.brand-logo-text {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.brand-logo--centered {
+  justify-content: center;
+  margin-bottom: 0.5rem;
+}
+
+/* Logo animado compacto (header) */
+.eluna-animated-logo {
+  --eluna-logo-size: 36px;
+  --eluna-logo-border: calc(var(--eluna-logo-size) + 8px);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--eluna-logo-border);
+  height: var(--eluna-logo-border);
+  flex-shrink: 0;
+}
+
+.eluna-animated-logo__border {
+  position: absolute;
+  width: var(--eluna-logo-border);
+  height: var(--eluna-logo-border);
+  border-radius: calc(var(--eluna-logo-size) * 0.22);
+  background: conic-gradient(from 0deg, #d9a574, #fff3e6, #d9a574);
+  z-index: 1;
+  animation: eluna-logo-rotate 6s linear infinite;
+}
+
+.eluna-animated-logo__sparkles {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: calc(var(--eluna-logo-size) * 0.22);
+  background-image: radial-gradient(circle, #f5e7c9 1px, transparent 1px);
+  background-size: 14px 14px;
+  animation: eluna-logo-twinkle 3s ease-in-out infinite;
+}
+
+.eluna-animated-logo__img {
+  position: relative;
+  z-index: 2;
+  width: var(--eluna-logo-size);
+  height: var(--eluna-logo-size);
+  border-radius: calc(var(--eluna-logo-size) * 0.2);
+  object-fit: cover;
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 12px 4px rgba(247, 199, 217, 0.35);
+  animation: eluna-logo-breath 4s ease-in-out infinite;
+}
+
+@keyframes eluna-logo-breath {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 8px 2px rgba(247, 199, 217, 0.3);
+  }
+  50% {
+    transform: scale(1.04);
+    box-shadow: 0 0 14px 5px rgba(247, 199, 217, 0.5);
+  }
+}
+
+@keyframes eluna-logo-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes eluna-logo-twinkle {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 0.65;
+  }
+}
+
 .nav {
   display: flex;
   align-items: center;

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router-dom'
+import { BrandLogo } from '@/components/BrandLogo'
 import { useAuth } from '@/context/AuthContext'
 
 export function AdminLoginPage() {
@@ -29,9 +30,7 @@ export function AdminLoginPage() {
   return (
     <div className="page page-center auth-page">
       <div className="auth-card">
-        <Link to="/" className="logo">
-          Eluna
-        </Link>
+        <BrandLogo to="/" className="brand-logo--centered" />
         <h1>Admin</h1>
         <p className="muted">Inicia sesión con tu cuenta de administrador.</p>
         <form className="form" onSubmit={handleSubmit}>

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, Outlet } from 'react-router-dom'
+import { BrandLogo } from '@/components/BrandLogo'
 import { useCart } from '@/context/CartContext'
 import { useAuth } from '@/context/AuthContext'
 import { isSupabaseConfigured } from '@/lib/supabase'
@@ -16,9 +17,7 @@ export function Layout() {
   return (
     <div className="app">
       <header className="header">
-        <Link to="/" className="logo" onClick={closeMenu}>
-          Eluna
-        </Link>
+        <BrandLogo to="/" onClick={closeMenu} />
         <button
           type="button"
           className="nav-toggle"
