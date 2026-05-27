@@ -1,5 +1,6 @@
 -- Pedidos visibles en panel admin + RPC seguro
--- Ejecutar en Supabase SQL Editor
+-- Instalaciones nuevas: incluido en schema.sql. Solo ejecutar si tu BD es anterior.
+-- Si usas inventario, aplica order-inventory.sql o migrations/20260526120000_order_inventory.sql
 
 drop policy if exists "orders_admin_select" on public.orders;
 create policy "orders_admin_select"
@@ -85,7 +86,7 @@ create policy "orders_admin_update"
 
 drop function if exists public.update_order_status_admin(uuid, public.order_status);
 
-create function public.update_order_status_admin(
+create or replace function public.update_order_status_admin(
   p_order_id uuid,
   p_status public.order_status
 )
@@ -94,18 +95,29 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  v_current public.order_status;
 begin
   if not public.is_admin() then
     raise exception 'forbidden';
   end if;
 
-  update public.orders
-  set status = p_status
-  where id = p_order_id;
+  select status into v_current
+  from public.orders
+  where id = p_order_id
+  for update;
 
   if not found then
     raise exception 'order_not_found';
   end if;
+
+  if p_status = 'cancelado' and v_current is distinct from 'cancelado' then
+    perform public.restore_order_inventory(p_order_id);
+  end if;
+
+  update public.orders
+  set status = p_status
+  where id = p_order_id;
 end;
 $$;
 

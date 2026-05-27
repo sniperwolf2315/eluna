@@ -1,6 +1,7 @@
 -- =============================================================================
--- ELUNA — Inventario: descontar al crear pedido, restaurar al cancelar
--- Ejecutar en DEV y PROD después de schema.sql (SQL Editor o: supabase db query)
+-- ELUNA — Inventario (solo bases existentes antes de 2026-05-26)
+-- Instalaciones nuevas: todo está en schema.sql (no ejecutes este archivo).
+-- Bases ya en prod/dev: migración en migrations/20260526120000_order_inventory.sql
 -- =============================================================================
 
 alter table public.orders

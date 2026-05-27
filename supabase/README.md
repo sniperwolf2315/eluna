@@ -14,8 +14,9 @@
 | **`diagnostico-pedidos.sql`** | Consultas rápidas de depuración. |
 | **`clear-orders.sql`** | Borra solo pedidos de prueba (conserva catálogo y admin). |
 | **`clear-catalog.sql`** | Vacía productos/categorías/proveedores para recargar desde admin. |
-| **`order-inventory.sql`** | Inventario: descontar al pedido, restaurar al cancelar (`create_order_with_stock`). |
-| **`migrations/20260526120000_order_inventory.sql`** | Misma migración (historial); **aplicada** en PROD y DEV. |
+| **`order-inventory.sql`** | Migración incremental (BD antiguas). **Nuevas instalaciones:** solo `schema.sql`. |
+| **`migrations/20260526120000_order_inventory.sql`** | Misma migración; **aplicada** en PROD y DEV. Inventario ya está en `schema.sql`. |
+| **`fix-orders-admin.sql`** | Solo si faltan RPC/políticas de admin en una BD vieja (también en `schema.sql`). |
 
 **Edge Functions:** ver **`functions/README.md`** (Wompi, envíos). Config: `config.toml`.
 
@@ -69,7 +70,7 @@ Cuando el esquema en producción ya exista y solo necesites un cambio pequeño:
 
 1. Crea `migrations/YYYYMMDD_descripcion.sql` (ej. `20260524_add_coupons.sql`).
 2. Aplica el mismo archivo en staging y luego en producción.
-3. Cuando el cambio sea estable, incorpora el SQL en `schema.sql` para instalaciones nuevas.
+3. Cuando el cambio sea estable, incorpora el SQL en `schema.sql` para instalaciones nuevas (inventario ya incorporado).
 
 Así en prod ejecutas **un solo archivo nuevo**, no toda la lista histórica.
 
