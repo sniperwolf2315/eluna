@@ -11,12 +11,19 @@ export function normalizeColorKey(value: string): string {
     .trim()
 }
 
-export async function fetchCatalogColors(): Promise<CatalogColor[]> {
-  const { data, error } = await supabase
+export async function fetchCatalogColors(options?: {
+  includeInactive?: boolean
+}): Promise<CatalogColor[]> {
+  let q = supabase
     .from('catalog_colors')
     .select('id, name, slug, hex, sort_order, is_active')
-    .eq('is_active', true)
     .order('sort_order', { ascending: true })
+
+  if (!options?.includeInactive) {
+    q = q.eq('is_active', true)
+  }
+
+  const { data, error } = await q
 
   if (error) throw error
   return (data ?? []) as CatalogColor[]

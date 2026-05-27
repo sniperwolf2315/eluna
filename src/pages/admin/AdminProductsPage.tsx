@@ -57,6 +57,7 @@ export function AdminProductsPage() {
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [filterCategory, setFilterCategory] = useState('')
+  const [catalogColorsError, setCatalogColorsError] = useState<string | null>(null)
 
   const usesSizes = form.sizeScheme !== 'none'
   const usesVariants = usesSizes || useColors
@@ -101,9 +102,13 @@ export function AdminProductsPage() {
     }
 
     try {
-      setCatalogColors(await fetchCatalogColors())
-    } catch {
+      setCatalogColorsError(null)
+      setCatalogColors(await fetchCatalogColors({ includeInactive: true }))
+    } catch (err) {
       setCatalogColors([])
+      setCatalogColorsError(
+        `No se cargaron los colores del catálogo. ${formatSupabaseError(err)}`
+      )
     }
 
     setLoading(false)
@@ -353,6 +358,15 @@ export function AdminProductsPage() {
       </div>
 
       {loadError && <p className="error-text">{loadError}</p>}
+      {catalogColorsError && (
+        <p className="admin-alert error-text" role="alert">
+          {catalogColorsError}
+          <span className="block small muted" style={{ marginTop: '0.35rem' }}>
+            En Supabase SQL Editor ejecuta{' '}
+            <code>supabase/migrations/20260527140000_catalog_colors.sql</code>
+          </span>
+        </p>
+      )}
 
       {!loading && categories.length === 0 && !loadError && (
         <p className="error-text">

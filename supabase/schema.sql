@@ -240,6 +240,7 @@ drop policy if exists "categories_public_read" on public.categories;
 drop policy if exists "products_public_read" on public.products;
 drop policy if exists "product_images_public_read" on public.product_images;
 drop policy if exists "product_variants_public_read" on public.product_variants;
+drop policy if exists "profiles_admin_select" on public.profiles;
 drop policy if exists "profiles_select_own" on public.profiles;
 drop policy if exists "profiles_update_own" on public.profiles;
 drop policy if exists "categories_admin_all" on public.categories;
@@ -260,7 +261,7 @@ drop policy if exists "order_items_admin_select" on public.order_items;
 -- Lectura pública: catálogo activo
 create policy "catalog_colors_public_read"
   on public.catalog_colors for select
-  using (is_active = true);
+  using (is_active = true or public.is_admin());
 
 create policy "catalog_colors_admin_all"
   on public.catalog_colors for all
@@ -293,7 +294,13 @@ create policy "product_variants_public_read"
     )
   );
 
--- Perfiles: propio usuario
+-- Perfiles: propio usuario o cualquier perfil si eres admin
+drop policy if exists "profiles_admin_select" on public.profiles;
+create policy "profiles_admin_select"
+  on public.profiles for select
+  to authenticated
+  using (public.is_admin());
+
 create policy "profiles_select_own"
   on public.profiles for select
   using (auth.uid() = id);

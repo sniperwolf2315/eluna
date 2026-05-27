@@ -18,6 +18,8 @@
 | **`migrations/20260526120000_order_inventory.sql`** | Inventario al pedido; **aplicada** en PROD y DEV. En `schema.sql`. |
 | **`migrations/20260527120000_product_variant_colors.sql`** | Colores + talla/color únicos; **aplicada** en PROD y DEV. En `schema.sql`. |
 | **`migrations/20260527140000_catalog_colors.sql`** | Tabla `catalog_colors` (rojo, negro, azul, vinotinto, rosa, blanco) + filtro catálogo. |
+| **`migrations/20260527180000_admin_rls_access.sql`** | Admins leen todos los perfiles y colores del catálogo. |
+| **`grant-admin.sql`** | Marca `is_admin = true` por correo (añade el de tu compañero). |
 | **`fix-orders-admin.sql`** | Solo si faltan RPC/políticas de admin en una BD vieja (también en `schema.sql`). |
 
 **Edge Functions:** ver **`functions/README.md`** (Wompi, envíos). Config: `config.toml`.

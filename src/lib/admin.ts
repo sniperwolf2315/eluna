@@ -39,6 +39,17 @@ export interface VariantInput {
   enabled: boolean
 }
 
+function isSchemaMismatchError(message: string): boolean {
+  const m = message.toLowerCase()
+  return (
+    m.includes('color_label') ||
+    m.includes('use_colors') ||
+    m.includes('color_options') ||
+    m.includes('catalog_colors') ||
+    m.includes('inventory_applied')
+  )
+}
+
 export async function fetchAdminProducts(): Promise<Product[]> {
   const { data, error } = await supabase
     .from('products')
@@ -46,6 +57,13 @@ export async function fetchAdminProducts(): Promise<Product[]> {
     .order('created_at', { ascending: false })
 
   if (!error) return (data ?? []) as Product[]
+
+  const message = error.message ?? String(error)
+  if (isSchemaMismatchError(message)) {
+    throw new Error(
+      'La base de datos no tiene las columnas de colores/inventario. Ejecuta las migraciones en Supabase (ver supabase/README.md).'
+    )
+  }
 
   const { data: fallback, error: fallbackError } = await supabase
     .from('products')
