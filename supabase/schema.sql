@@ -65,6 +65,8 @@ create table public.products (
   price numeric(12, 2) not null check (price >= 0),
   stock integer not null default 0 check (stock >= 0),
   size_scheme public.size_scheme not null default 'none',
+  use_colors boolean not null default false,
+  color_options text[] not null default '{}',
   dispatch_mode public.dispatch_mode not null default 'store',
   origin_city text,
   supplier_id uuid references public.suppliers(id) on delete set null,
@@ -77,11 +79,12 @@ create table public.products (
 create table public.product_variants (
   id uuid primary key default gen_random_uuid(),
   product_id uuid not null references public.products(id) on delete cascade,
-  size_label text not null,
+  size_label text not null default '',
+  color_label text not null default '',
   stock integer not null default 0 check (stock >= 0),
   sort_order integer not null default 0,
   created_at timestamptz not null default now(),
-  unique (product_id, size_label)
+  unique (product_id, size_label, color_label)
 );
 
 -- Imágenes de producto
@@ -135,6 +138,7 @@ create table public.order_items (
   product_id uuid references public.products(id) on delete set null,
   variant_id uuid references public.product_variants(id) on delete set null,
   size_label text,
+  color_label text,
   product_name text not null,
   unit_price numeric(12, 2) not null,
   quantity integer not null check (quantity > 0),
@@ -599,13 +603,14 @@ begin
     v_qty := (item->>'quantity')::integer;
 
     insert into public.order_items (
-      order_id, product_id, variant_id, size_label,
+      order_id, product_id, variant_id, size_label, color_label,
       product_name, unit_price, quantity, line_total
     ) values (
       p_order_id,
       v_product_id,
       v_variant_id,
       nullif(item->>'size_label', ''),
+      nullif(item->>'color_label', ''),
       item->>'product_name',
       (item->>'unit_price')::numeric,
       v_qty,

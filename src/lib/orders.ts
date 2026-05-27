@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { formatLineItemName } from '@/lib/variants'
 import type { ShippingEstimate } from '@/lib/shipping'
 import type { CartItem, CheckoutForm, Order, OrderStatus } from '@/types/database'
 
@@ -30,7 +31,8 @@ export async function createOrder(
     product_id: item.productId,
     variant_id: item.variantId ?? '',
     size_label: item.sizeLabel ?? '',
-    product_name: item.sizeLabel ? `${item.name} (Talla ${item.sizeLabel})` : item.name,
+    color_label: item.colorLabel ?? '',
+    product_name: formatLineItemName(item.name, item.sizeLabel, item.colorLabel),
     unit_price: item.price,
     quantity: item.quantity,
     line_total: item.price * item.quantity,
@@ -85,7 +87,8 @@ export async function createOrder(
     product_id: item.productId,
     variant_id: item.variantId || null,
     size_label: item.sizeLabel,
-    product_name: item.sizeLabel ? `${item.name} (Talla ${item.sizeLabel})` : item.name,
+    color_label: item.colorLabel,
+    product_name: formatLineItemName(item.name, item.sizeLabel, item.colorLabel),
     unit_price: item.price,
     quantity: item.quantity,
     line_total: item.price * item.quantity,

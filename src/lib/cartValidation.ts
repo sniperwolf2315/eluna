@@ -7,7 +7,12 @@ type ProductRow = {
   price: number
   stock: number
   dispatch_mode: DispatchMode
-  product_variants?: { id: string; size_label: string; stock: number }[]
+  product_variants?: {
+    id: string
+    size_label: string
+    color_label: string
+    stock: number
+  }[]
 }
 
 export interface CartValidationResult {
@@ -28,7 +33,7 @@ export async function validateCartAgainstCatalog(
   const { data, error } = await supabase
     .from('products')
     .select(
-      'id, name, price, stock, dispatch_mode, product_variants ( id, size_label, stock )'
+      'id, name, price, stock, dispatch_mode, product_variants ( id, size_label, color_label, stock )'
     )
     .in('id', productIds)
     .eq('is_active', true)
@@ -58,7 +63,8 @@ export async function validateCartAgainstCatalog(
         name: product.name,
         price: Number(product.price),
         stock,
-        sizeLabel: variant.size_label,
+        sizeLabel: variant.size_label || null,
+        colorLabel: variant.color_label || null,
         dispatchMode: product.dispatch_mode ?? item.dispatchMode,
         quantity: Math.min(item.quantity, stock),
       })

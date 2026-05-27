@@ -14,7 +14,9 @@ export function SizeVariantEditor({ scheme, variants, onChange }: SizeVariantEdi
 
   function updateLabel(label: string, patch: Partial<VariantInput>) {
     onChange(
-      variants.map((v) => (v.sizeLabel === label ? { ...v, ...patch } : v))
+      variants.map((v) =>
+        v.sizeLabel === label && !v.colorLabel ? { ...v, ...patch } : v
+      )
     )
   }
 
@@ -23,8 +25,9 @@ export function SizeVariantEditor({ scheme, variants, onChange }: SizeVariantEdi
       <legend>Tallas disponibles — indica stock por talla</legend>
       <div className="size-variant-grid">
         {labels.map((label) => {
-          const row = variants.find((v) => v.sizeLabel === label) ?? {
+          const row = variants.find((v) => v.sizeLabel === label && !v.colorLabel) ?? {
             sizeLabel: label,
+            colorLabel: '',
             stock: 0,
             enabled: false,
           }

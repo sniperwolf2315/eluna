@@ -11,6 +11,7 @@ import {
   getProductImages,
   productHasSizes,
 } from '@/lib/products'
+import { getCustomerVariants } from '@/lib/variants'
 import type { Product, ProductVariant } from '@/types/database'
 
 export function ProductDetailPage() {
@@ -28,7 +29,7 @@ export function ProductDetailPage() {
     [product]
   )
   const inStockVariants = useMemo(
-    () => (product?.product_variants ?? []).filter((v) => v.stock > 0),
+    () => (product ? getCustomerVariants(product) : []),
     [product]
   )
 
@@ -42,6 +43,13 @@ export function ProductDetailPage() {
       })
       .finally(() => setLoading(false))
   }, [slug])
+
+  useEffect(() => {
+    if (!product || !hasSizes) return
+    if (inStockVariants.length === 1 && !selectedVariant) {
+      setSelectedVariant(inStockVariants[0])
+    }
+  }, [product, hasSizes, inStockVariants, selectedVariant])
 
   useEffect(() => {
     if (selectedVariant && selectedVariant.stock < quantity) {
@@ -72,7 +80,8 @@ export function ProductDetailPage() {
       {
         productId: product!.id,
         variantId: selectedVariant?.id ?? null,
-        sizeLabel: selectedVariant?.size_label ?? null,
+        sizeLabel: selectedVariant?.size_label || null,
+        colorLabel: selectedVariant?.color_label || null,
         dispatchMode: product!.dispatch_mode ?? 'store',
         name: product!.name,
         slug: product!.slug,
@@ -102,7 +111,7 @@ export function ProductDetailPage() {
 
         {hasSizes && (
           <SizePicker
-            variants={product.product_variants ?? []}
+            product={product}
             selectedId={selectedVariant?.id ?? null}
             onSelect={setSelectedVariant}
           />

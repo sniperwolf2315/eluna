@@ -437,6 +437,7 @@ export function CheckoutPage() {
                   {i.name}
 
                   {i.sizeLabel ? ` · Talla ${i.sizeLabel}` : ''}
+                  {i.colorLabel ? ` · ${i.colorLabel}` : ''}
 
                   {i.dispatchMode === 'supplier' ? ' · Envío proveedor' : ''} × {i.quantity}
 

@@ -34,8 +34,20 @@ export function CartPage() {
           <li key={item.lineId} className="cart-item">
             <div className="cart-item-info">
               <Link to={`/productos/${item.slug}`}>{item.name}</Link>
-              {item.sizeLabel && (
-                <p className="cart-item-size">Talla: <strong>{item.sizeLabel}</strong></p>
+              {(item.sizeLabel || item.colorLabel) && (
+                <p className="cart-item-size">
+                  {item.sizeLabel && (
+                    <>
+                      Talla: <strong>{item.sizeLabel}</strong>
+                    </>
+                  )}
+                  {item.sizeLabel && item.colorLabel && ' · '}
+                  {item.colorLabel && (
+                    <>
+                      Color: <strong>{item.colorLabel}</strong>
+                    </>
+                  )}
+                </p>
               )}
               <p>{formatPrice(item.price)} c/u</p>
             </div>

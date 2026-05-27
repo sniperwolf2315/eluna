@@ -31,12 +31,14 @@ export function totalVariantStock(
 
 export function buildDefaultVariants(scheme: SizeScheme): {
   sizeLabel: string
+  colorLabel: string
   stock: number
   enabled: boolean
 }[] {
   return getSizesForScheme(scheme).map((label) => ({
     sizeLabel: label,
+    colorLabel: '',
     stock: 0,
-    enabled: true,
+    enabled: false,
   }))
 }

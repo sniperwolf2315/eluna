@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { productUsesColors, variantOptionLabel } from '@/lib/variants'
 import type { ProductSort } from '@/types/catalog'
 import type { Product, ProductImage } from '@/types/database'
 
@@ -11,12 +12,16 @@ const productSelectBase = `
 `
 
 const productSelectWithVariants = `${productSelectBase.trim()},
-  product_variants ( id, product_id, size_label, stock, sort_order )
+  product_variants ( id, product_id, size_label, color_label, stock, sort_order )
 `
 
 export function productHasSizes(product: Product): boolean {
   const scheme = product.size_scheme ?? 'none'
-  return scheme !== 'none' && (product.product_variants?.length ?? 0) > 0
+  const hasSizeVariants =
+    scheme !== 'none' && (product.product_variants?.length ?? 0) > 0
+  const hasColorVariants =
+    productUsesColors(product) && (product.product_variants?.length ?? 0) > 0
+  return hasSizeVariants || hasColorVariants
 }
 
 export function getAvailableStock(product: Product): number {
@@ -41,7 +46,9 @@ export function formatProductInventory(product: Product): string {
     return `${total} uds. (sin tallas cargadas)`
   }
 
-  const breakdown = variants.map((v) => `${v.size_label}: ${v.stock}`).join(' · ')
+  const breakdown = variants
+    .map((v) => `${variantOptionLabel(v)}: ${v.stock}`)
+    .join(' · ')
   return `${total} uds. — ${breakdown}`
 }
 

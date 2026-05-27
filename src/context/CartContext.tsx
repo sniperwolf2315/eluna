@@ -34,6 +34,7 @@ function normalizeCartItem(raw: CartItem): CartItem {
     ...raw,
     lineId,
     variantId,
+    colorLabel: raw.colorLabel ?? null,
     dispatchMode: raw.dispatchMode ?? 'store',
   }
 }

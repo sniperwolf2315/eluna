@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { SizeVariantEditor } from '@/components/SizeVariantEditor'
+import { ColorOptionsEditor } from '@/components/ColorOptionsEditor'
+import { ProductVariantEditor } from '@/components/ProductVariantEditor'
 import { formatPrice } from '@/lib/format'
 import {
   createProduct,
@@ -11,17 +12,13 @@ import {
   MAX_PRODUCT_IMAGES,
   updateProduct,
   uploadProductImages,
+  buildVariantGrid,
   variantsFromProduct,
   type VariantInput,
 } from '@/lib/admin'
 import { fetchSuppliers } from '@/lib/suppliers'
 import { DISPATCH_OPTIONS, dispatchModeLabel } from '@/lib/dispatch'
-import {
-  buildDefaultVariants,
-  formatSizeScheme,
-  SIZE_SCHEME_OPTIONS,
-  type SizeScheme,
-} from '@/lib/sizes'
+import { formatSizeScheme, SIZE_SCHEME_OPTIONS, type SizeScheme } from '@/lib/sizes'
 import type { Category, DispatchMode, Supplier } from '@/types/database'
 import { formatProductInventory, getPrimaryImage, getProductImages } from '@/lib/products'
 import { formatSupabaseError } from '@/lib/supabaseError'
@@ -49,6 +46,8 @@ export function AdminProductsPage() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState(emptyProduct)
   const [variantRows, setVariantRows] = useState<VariantInput[]>([])
+  const [useColors, setUseColors] = useState(false)
+  const [colorOptions, setColorOptions] = useState<string[]>([])
   const [newImageFiles, setNewImageFiles] = useState<File[]>([])
   const [imageIdsToDelete, setImageIdsToDelete] = useState<string[]>([])
   const [newImagePreviews, setNewImagePreviews] = useState<string[]>([])
@@ -57,6 +56,7 @@ export function AdminProductsPage() {
   const [filterCategory, setFilterCategory] = useState('')
 
   const usesSizes = form.sizeScheme !== 'none'
+  const usesVariants = usesSizes || useColors
   const usesSupplier = form.dispatchMode === 'supplier'
   const activeSuppliers = suppliers.filter((s) => s.is_active)
 
@@ -118,6 +118,8 @@ export function AdminProductsPage() {
       supplierId: activeSuppliers[0]?.id ?? '',
     })
     setVariantRows([])
+    setUseColors(false)
+    setColorOptions([])
     setNewImageFiles([])
     setImageIdsToDelete([])
     setNewImagePreviews((urls) => {
@@ -187,7 +189,27 @@ export function AdminProductsPage() {
 
   function handleSchemeChange(scheme: SizeScheme) {
     setForm((f) => ({ ...f, sizeScheme: scheme }))
-    setVariantRows(scheme === 'none' ? [] : buildDefaultVariants(scheme))
+    setVariantRows(
+      scheme === 'none' && !useColors
+        ? []
+        : buildVariantGrid(scheme, useColors, colorOptions)
+    )
+  }
+
+  function handleUseColorsChange(checked: boolean) {
+    setUseColors(checked)
+    if (!checked) setColorOptions([])
+    const scheme = form.sizeScheme
+    setVariantRows(
+      !checked && scheme === 'none'
+        ? []
+        : buildVariantGrid(scheme, checked, checked ? colorOptions : [])
+    )
+  }
+
+  function handleColorOptionsChange(colors: string[]) {
+    setColorOptions(colors)
+    setVariantRows(buildVariantGrid(form.sizeScheme, useColors, colors))
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -203,8 +225,12 @@ export function AdminProductsPage() {
       setFormError('Selecciona un proveedor o cambia el despacho a “Tienda Eluna”.')
       return
     }
-    if (usesSizes && !variantRows.some((v) => v.enabled && v.stock > 0)) {
-      setFormError('Activa al menos una talla con stock mayor a 0.')
+    if (useColors && colorOptions.length === 0) {
+      setFormError('Añade al menos un color o desactiva “Varía por color”.')
+      return
+    }
+    if (usesVariants && !variantRows.some((v) => v.enabled && v.stock > 0)) {
+      setFormError('Activa al menos una talla o color con stock mayor a 0.')
       return
     }
     if (!form.name.trim()) {
@@ -238,13 +264,15 @@ export function AdminProductsPage() {
         name: form.name,
         description: form.description,
         price: Number(form.price),
-        stock: usesSizes ? 0 : Number(form.stock),
+        stock: usesVariants ? 0 : Number(form.stock),
         categoryId,
         isActive: form.isActive,
         sizeScheme: form.sizeScheme,
+        useColors,
+        colorOptions: useColors ? colorOptions : [],
         dispatchMode: form.dispatchMode,
         supplierId: usesSupplier ? form.supplierId : null,
-        variants: usesSizes ? variantRows : undefined,
+        variants: usesVariants ? variantRows : undefined,
       }
 
       if (editingId) {
@@ -384,7 +412,7 @@ export function AdminProductsPage() {
                 onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
               />
             </label>
-            {!usesSizes && (
+            {!usesVariants && (
               <label>
                 Stock *
                 <input
@@ -468,9 +496,22 @@ export function AdminProductsPage() {
               ))}
             </select>
           </label>
-          {usesSizes && (
-            <SizeVariantEditor
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={useColors}
+              onChange={(e) => handleUseColorsChange(e.target.checked)}
+            />
+            Varía por color (inventario por color o por talla + color)
+          </label>
+          {useColors && (
+            <ColorOptionsEditor colors={colorOptions} onChange={handleColorOptionsChange} />
+          )}
+          {usesVariants && (
+            <ProductVariantEditor
               scheme={form.sizeScheme}
+              useColors={useColors}
+              colorOptions={colorOptions}
               variants={variantRows}
               onChange={setVariantRows}
             />

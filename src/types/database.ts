@@ -31,6 +31,7 @@ export interface ProductVariant {
   id: string
   product_id: string
   size_label: string
+  color_label: string
   stock: number
   sort_order: number
   created_at: string
@@ -45,6 +46,8 @@ export interface Product {
   price: number
   stock: number
   size_scheme: SizeScheme
+  use_colors?: boolean
+  color_options?: string[]
   dispatch_mode: DispatchMode
   origin_city: string | null
   supplier_id: string | null
@@ -105,6 +108,7 @@ export interface OrderItem {
   product_id: string | null
   variant_id: string | null
   size_label: string | null
+  color_label?: string | null
   product_name: string
   unit_price: number
   quantity: number
@@ -116,6 +120,7 @@ export interface CartItem {
   productId: string
   variantId: string | null
   sizeLabel: string | null
+  colorLabel: string | null
   dispatchMode: DispatchMode
   name: string
   slug: string

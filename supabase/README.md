@@ -15,7 +15,8 @@
 | **`clear-orders.sql`** | Borra solo pedidos de prueba (conserva catálogo y admin). |
 | **`clear-catalog.sql`** | Vacía productos/categorías/proveedores para recargar desde admin. |
 | **`order-inventory.sql`** | Migración incremental (BD antiguas). **Nuevas instalaciones:** solo `schema.sql`. |
-| **`migrations/20260526120000_order_inventory.sql`** | Misma migración; **aplicada** en PROD y DEV. Inventario ya está en `schema.sql`. |
+| **`migrations/20260526120000_order_inventory.sql`** | Inventario al pedido; **aplicada** en PROD y DEV. En `schema.sql`. |
+| **`migrations/20260527120000_product_variant_colors.sql`** | Colores + talla/color únicos; **aplicada** en PROD y DEV. En `schema.sql`. |
 | **`fix-orders-admin.sql`** | Solo si faltan RPC/políticas de admin en una BD vieja (también en `schema.sql`). |
 
 **Edge Functions:** ver **`functions/README.md`** (Wompi, envíos). Config: `config.toml`.

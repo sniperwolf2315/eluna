@@ -3,6 +3,7 @@ import { slugify } from '@/lib/format'
 import { DEFAULT_STORE_ORIGIN_CITY } from '@/lib/dispatch'
 import { getSizesForScheme, type SizeScheme } from '@/lib/sizes'
 import { MAX_PRODUCT_IMAGES } from '@/lib/products'
+import { variantKey } from '@/lib/variants'
 import type { Category, DispatchMode, OrderStatus, Product } from '@/types/database'
 
 export { MAX_PRODUCT_IMAGES }
@@ -27,6 +28,7 @@ async function resolveOriginCity(
 
 export interface VariantInput {
   sizeLabel: string
+  colorLabel: string
   stock: number
   enabled: boolean
 }
@@ -58,6 +60,8 @@ export interface ProductInput {
   sizeScheme: SizeScheme
   dispatchMode: DispatchMode
   supplierId: string | null
+  useColors?: boolean
+  colorOptions?: string[]
   variants?: VariantInput[]
 }
 
@@ -71,13 +75,16 @@ export async function createProduct(input: ProductInput): Promise<Product> {
       slug,
       description: input.description || null,
       price: input.price,
-      stock: input.sizeScheme === 'none' ? input.stock : 0,
+      stock:
+        input.sizeScheme === 'none' && !input.useColors ? input.stock : 0,
       size_scheme: input.sizeScheme,
       dispatch_mode: input.dispatchMode,
       supplier_id: input.dispatchMode === 'supplier' ? input.supplierId : null,
       origin_city: originCity,
       category_id: input.categoryId,
       is_active: input.isActive,
+      use_colors: Boolean(input.useColors),
+      color_options: input.useColors ? (input.colorOptions ?? []) : [],
     })
     .select(productSelectWithSuppliers)
     .single()
@@ -85,8 +92,11 @@ export async function createProduct(input: ProductInput): Promise<Product> {
   if (error) throw error
   const product = data as Product
 
-  if (input.sizeScheme !== 'none' && input.variants?.length) {
-    await saveProductVariants(product.id, input.sizeScheme, input.variants)
+  if (input.variants?.length) {
+    await saveProductVariants(product.id, input.sizeScheme, input.variants, {
+      useColors: input.useColors,
+      colorOptions: input.colorOptions,
+    })
   }
 
   return (await fetchProductById(product.id)) ?? product
@@ -106,6 +116,12 @@ export async function updateProduct(
   if (input.stock !== undefined) payload.stock = input.stock
   if (input.categoryId !== undefined) payload.category_id = input.categoryId
   if (input.isActive !== undefined) payload.is_active = input.isActive
+  if (input.useColors !== undefined) {
+    payload.use_colors = input.useColors
+    payload.color_options = input.useColors ? (input.colorOptions ?? []) : []
+  } else if (input.colorOptions !== undefined) {
+    payload.color_options = input.colorOptions
+  }
   if (input.sizeScheme !== undefined) {
     payload.size_scheme = input.sizeScheme
     if (input.sizeScheme !== 'none') payload.stock = 0
@@ -170,7 +186,8 @@ export async function fetchProductById(id: string): Promise<Product | null> {
 export async function saveProductVariants(
   productId: string,
   scheme: SizeScheme,
-  variants: VariantInput[]
+  variants: VariantInput[],
+  options?: { useColors?: boolean; colorOptions?: string[] }
 ): Promise<void> {
   const { error: delError } = await supabase
     .from('product_variants')
@@ -179,15 +196,29 @@ export async function saveProductVariants(
 
   if (delError) throw delError
 
-  const order = [...getSizesForScheme(scheme)]
+  const useColors = Boolean(options?.useColors)
+  const colorOptions = options?.colorOptions ?? []
+  const sizeOrder = [...getSizesForScheme(scheme)]
+
   const rows = variants
     .filter((v) => v.enabled)
-    .map((v) => ({
-      product_id: productId,
-      size_label: v.sizeLabel,
-      stock: v.stock,
-      sort_order: Math.max(0, order.indexOf(v.sizeLabel)),
-    }))
+    .map((v) => {
+      const sizeIdx = sizeOrder.indexOf(v.sizeLabel)
+      const colorIdx = colorOptions.indexOf(v.colorLabel)
+      const sort =
+        useColors && scheme !== 'none'
+          ? sizeIdx * 100 + Math.max(0, colorIdx)
+          : useColors
+            ? Math.max(0, colorIdx)
+            : Math.max(0, sizeIdx)
+      return {
+        product_id: productId,
+        size_label: v.sizeLabel,
+        color_label: v.colorLabel,
+        stock: v.stock,
+        sort_order: sort,
+      }
+    })
 
   if (rows.length === 0) return
 
@@ -195,18 +226,49 @@ export async function saveProductVariants(
   if (error) throw error
 }
 
+export function buildVariantGrid(
+  scheme: SizeScheme,
+  useColors: boolean,
+  colorOptions: string[]
+): VariantInput[] {
+  const colors = useColors ? colorOptions.filter(Boolean) : ['']
+  const sizes = scheme === 'none' ? [''] : [...getSizesForScheme(scheme)]
+
+  return sizes.flatMap((sizeLabel) =>
+    colors.map((colorLabel) => ({
+      sizeLabel,
+      colorLabel,
+      stock: 0,
+      enabled: false,
+    }))
+  )
+}
+
 export function variantsFromProduct(product: Product): VariantInput[] {
   const scheme = product.size_scheme ?? 'none'
-  if (scheme === 'none') return []
+  const useColors = Boolean(product.use_colors)
+  const colorOptions = useColors ? (product.color_options ?? []).filter(Boolean) : ['']
+
+  if (scheme === 'none' && !useColors) return []
 
   const existing = new Map(
-    (product.product_variants ?? []).map((v) => [v.size_label, v])
+    (product.product_variants ?? []).map((v) => [
+      variantKey(v.size_label ?? '', v.color_label ?? ''),
+      v,
+    ])
   )
 
-  return getSizesForScheme(scheme).map((label) => {
-    const v = existing.get(label)
+  const grid = buildVariantGrid(
+    scheme,
+    useColors,
+    useColors ? colorOptions : []
+  )
+
+  return grid.map((row) => {
+    const v = existing.get(variantKey(row.sizeLabel, row.colorLabel))
     return {
-      sizeLabel: label,
+      sizeLabel: row.sizeLabel,
+      colorLabel: row.colorLabel,
       stock: v?.stock ?? 0,
       enabled: v !== undefined,
     }
