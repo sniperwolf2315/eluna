@@ -14,8 +14,23 @@
 | **`diagnostico-pedidos.sql`** | Consultas rápidas de depuración. |
 | **`clear-orders.sql`** | Borra solo pedidos de prueba (conserva catálogo y admin). |
 | **`clear-catalog.sql`** | Vacía productos/categorías/proveedores para recargar desde admin. |
+| **`order-inventory.sql`** | Inventario: descontar al pedido, restaurar al cancelar (`create_order_with_stock`). |
+| **`migrations/20260526120000_order_inventory.sql`** | Misma migración (historial); **aplicada** en PROD y DEV. |
 
 **Edge Functions:** ver **`functions/README.md`** (Wompi, envíos). Config: `config.toml`.
+
+### Aplicar una migración en remoto (PROD o DEV)
+
+```bash
+npx supabase link --project-ref TU_REF
+npx supabase db query -f supabase/migrations/20260526120000_order_inventory.sql --linked
+npx supabase db query -f supabase/create-product-images-bucket.sql --linked
+```
+
+| Proyecto | Ref |
+|----------|-----|
+| PROD `eluna` | `mklpiarretlmlopwwfwu` |
+| DEV `eluna-dev` | `npqutmlvgyuqjcyhdotu` |
 
 Los scripts sueltos (`add-*.sql`, `run-pending-migrations.sql`, etc.) están en **`archive/`** — ya no se usan; todo está en `schema.sql`.
 
