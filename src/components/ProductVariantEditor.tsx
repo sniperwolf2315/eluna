@@ -1,11 +1,14 @@
+import { ColorFlower } from '@/components/ColorFlower'
 import { getSizesForScheme, type SizeScheme } from '@/lib/sizes'
 import { variantKey } from '@/lib/variants'
 import type { VariantInput } from '@/lib/admin'
+import type { CatalogColor } from '@/types/catalogColor'
 
 interface ProductVariantEditorProps {
   scheme: SizeScheme
   useColors: boolean
   colorOptions: string[]
+  catalogColors: CatalogColor[]
   variants: VariantInput[]
   onChange: (variants: VariantInput[]) => void
 }
@@ -14,11 +17,13 @@ export function ProductVariantEditor({
   scheme,
   useColors,
   colorOptions,
+  catalogColors,
   variants,
   onChange,
 }: ProductVariantEditorProps) {
   const usesSizes = scheme !== 'none'
   const colors = useColors ? colorOptions.filter(Boolean) : ['']
+  const colorMeta = (slug: string) => catalogColors.find((c) => c.slug === slug)
 
   if (!usesSizes && !useColors) return null
   if (useColors && colors.length === 0) {
@@ -65,9 +70,18 @@ export function ProductVariantEditor({
             <thead>
               <tr>
                 <th>Talla</th>
-                {colors.map((c) => (
-                  <th key={c}>{c}</th>
-                ))}
+                {colors.map((slug) => {
+                  const meta = colorMeta(slug)
+                  return (
+                    <th key={slug}>
+                      {meta ? (
+                        <ColorFlower hex={meta.hex} label={meta.name} size="sm" />
+                      ) : (
+                        slug
+                      )}
+                    </th>
+                  )
+                })}
               </tr>
             </thead>
             <tbody>
@@ -117,17 +131,24 @@ export function ProductVariantEditor({
       <fieldset className="size-variant-editor">
         <legend>Stock por color</legend>
         <div className="size-variant-grid">
-          {colors.map((color) => {
-            const row = rowFor('', color)
+          {colors.map((slug) => {
+            const row = rowFor('', slug)
+            const meta = colorMeta(slug)
             return (
-              <div key={color} className={`size-variant-row ${row.enabled ? '' : 'muted-row'}`}>
+              <div key={slug} className={`size-variant-row ${row.enabled ? '' : 'muted-row'}`}>
                 <label className="checkbox-label size-variant-check">
                   <input
                     type="checkbox"
                     checked={row.enabled}
-                    onChange={(e) => updateRow('', color, { enabled: e.target.checked })}
+                    onChange={(e) => updateRow('', slug, { enabled: e.target.checked })}
                   />
-                  <span className="size-variant-name">{color}</span>
+                  <span className="size-variant-name">
+                    {meta ? (
+                      <ColorFlower hex={meta.hex} label={meta.name} size="sm" />
+                    ) : (
+                      slug
+                    )}
+                  </span>
                 </label>
                 <label className="size-variant-stock">
                   Stock
@@ -137,7 +158,7 @@ export function ProductVariantEditor({
                     disabled={!row.enabled}
                     value={row.stock}
                     onChange={(e) =>
-                      updateRow('', color, { stock: Math.max(0, Number(e.target.value)) })
+                      updateRow('', slug, { stock: Math.max(0, Number(e.target.value)) })
                     }
                   />
                 </label>

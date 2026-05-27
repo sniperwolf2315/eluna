@@ -1,13 +1,16 @@
-import { getCustomerVariants, variantOptionLabel } from '@/lib/variants'
+import { VariantChipLabel } from '@/components/VariantChipLabel'
+import { getCustomerVariants } from '@/lib/variants'
+import type { CatalogColor } from '@/types/catalogColor'
 import type { Product, ProductVariant } from '@/types/database'
 
 interface SizePickerProps {
   product: Product
+  catalogColors: CatalogColor[]
   selectedId: string | null
   onSelect: (variant: ProductVariant) => void
 }
 
-export function SizePicker({ product, selectedId, onSelect }: SizePickerProps) {
+export function SizePicker({ product, catalogColors, selectedId, onSelect }: SizePickerProps) {
   const available = getCustomerVariants(product)
   const hasColors = Boolean(product.use_colors)
   const hasSizes = (product.size_scheme ?? 'none') !== 'none'
@@ -40,7 +43,7 @@ export function SizePicker({ product, selectedId, onSelect }: SizePickerProps) {
               className={`size-chip ${active ? 'active' : ''}`}
               onClick={() => onSelect(v)}
             >
-              {variantOptionLabel(v)}
+              <VariantChipLabel variant={v} catalogColors={catalogColors} />
             </button>
           )
         })}

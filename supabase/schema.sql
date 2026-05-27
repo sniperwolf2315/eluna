@@ -55,6 +55,30 @@ create table public.categories (
   created_at timestamptz not null default now()
 );
 
+-- Colores del catálogo (filtro y selector con flor)
+create table public.catalog_colors (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  slug text not null unique,
+  hex text not null,
+  sort_order integer not null default 0,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+insert into public.catalog_colors (name, slug, hex, sort_order) values
+  ('Rojo', 'rojo', '#E53935', 1),
+  ('Negro', 'negro', '#1C1C1C', 2),
+  ('Azul', 'azul', '#1E88E5', 3),
+  ('Vinotinto', 'vinotinto', '#6B2D3C', 4),
+  ('Rosa', 'rosa', '#EC407A', 5),
+  ('Blanco', 'blanco', '#F5F5F5', 6)
+on conflict (slug) do update set
+  name = excluded.name,
+  hex = excluded.hex,
+  sort_order = excluded.sort_order,
+  is_active = true;
+
 -- Productos
 create table public.products (
   id uuid primary key default gen_random_uuid(),
@@ -191,6 +215,7 @@ create trigger on_auth_user_created
 
 -- RLS
 alter table public.categories enable row level security;
+alter table public.catalog_colors enable row level security;
 alter table public.products enable row level security;
 alter table public.product_images enable row level security;
 alter table public.product_variants enable row level security;
@@ -209,6 +234,8 @@ returns boolean as $$
 $$ language sql security definer stable;
 
 -- Políticas RLS (drop + create = reinstalable tras reset.sql)
+drop policy if exists "catalog_colors_public_read" on public.catalog_colors;
+drop policy if exists "catalog_colors_admin_all" on public.catalog_colors;
 drop policy if exists "categories_public_read" on public.categories;
 drop policy if exists "products_public_read" on public.products;
 drop policy if exists "product_images_public_read" on public.product_images;
@@ -231,6 +258,15 @@ drop policy if exists "order_items_select" on public.order_items;
 drop policy if exists "order_items_admin_select" on public.order_items;
 
 -- Lectura pública: catálogo activo
+create policy "catalog_colors_public_read"
+  on public.catalog_colors for select
+  using (is_active = true);
+
+create policy "catalog_colors_admin_all"
+  on public.catalog_colors for all
+  using (public.is_admin())
+  with check (public.is_admin());
+
 create policy "categories_public_read"
   on public.categories for select
   using (true);

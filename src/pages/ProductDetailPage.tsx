@@ -11,7 +11,9 @@ import {
   getProductImages,
   productHasSizes,
 } from '@/lib/products'
+import { fetchCatalogColors } from '@/lib/catalogColors'
 import { getCustomerVariants } from '@/lib/variants'
+import type { CatalogColor } from '@/types/catalogColor'
 import type { Product, ProductVariant } from '@/types/database'
 
 export function ProductDetailPage() {
@@ -22,6 +24,7 @@ export function ProductDetailPage() {
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(null)
   const [quantity, setQuantity] = useState(1)
   const [added, setAdded] = useState(false)
+  const [catalogColors, setCatalogColors] = useState<CatalogColor[]>([])
 
   const hasSizes = product ? productHasSizes(product) : false
   const galleryImages = useMemo(
@@ -32,6 +35,10 @@ export function ProductDetailPage() {
     () => (product ? getCustomerVariants(product) : []),
     [product]
   )
+
+  useEffect(() => {
+    fetchCatalogColors().then(setCatalogColors).catch(() => {})
+  }, [])
 
   useEffect(() => {
     if (!slug) return
@@ -112,6 +119,7 @@ export function ProductDetailPage() {
         {hasSizes && (
           <SizePicker
             product={product}
+            catalogColors={catalogColors}
             selectedId={selectedVariant?.id ?? null}
             onSelect={setSelectedVariant}
           />

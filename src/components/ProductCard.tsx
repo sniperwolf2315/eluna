@@ -1,17 +1,22 @@
 import { Link } from 'react-router-dom'
 import { formatPrice } from '@/lib/format'
+import { uniqueInStockColorSlugs } from '@/lib/catalogColors'
 import { getAvailableStock, getPrimaryImage, productHasSizes } from '@/lib/products'
-import { catalogVariantHint } from '@/lib/variants'
+import { ColorFlowerBySlug } from '@/components/ColorFlower'
+import type { CatalogColor } from '@/types/catalogColor'
 import type { Product } from '@/types/database'
 
 interface ProductCardProps {
   product: Product
+  catalogColors?: CatalogColor[]
 }
 
-export function ProductCard({ product }: ProductCardProps) {
+export function ProductCard({ product, catalogColors = [] }: ProductCardProps) {
   const imageUrl = getPrimaryImage(product)
   const stock = getAvailableStock(product)
-  const variantHint = productHasSizes(product) ? catalogVariantHint(product) : null
+  const colorSlugs = uniqueInStockColorSlugs(product)
+  const showColorFlowers = colorSlugs.length > 0 && catalogColors.length > 0
+  const showSizeOnly = productHasSizes(product) && !showColorFlowers
 
   return (
     <article className="product-card">
@@ -30,8 +35,20 @@ export function ProductCard({ product }: ProductCardProps) {
           <h3>{product.name}</h3>
         </Link>
         <p className="product-card-price">{formatPrice(product.price)}</p>
-        {variantHint && (
-          <p className="product-card-sizes muted small">Disponible: {variantHint}</p>
+        {showColorFlowers && (
+          <p className="product-card-colors" aria-label="Colores disponibles">
+            {colorSlugs.map((slug) => (
+              <ColorFlowerBySlug
+                key={slug}
+                slugOrName={slug}
+                catalogColors={catalogColors}
+                size="sm"
+              />
+            ))}
+          </p>
+        )}
+        {showSizeOnly && (
+          <p className="product-card-sizes muted small">Varias tallas disponibles</p>
         )}
         {stock === 0 && <span className="tag tag-muted">Agotado</span>}
       </div>

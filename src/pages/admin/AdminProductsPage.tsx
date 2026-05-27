@@ -20,7 +20,9 @@ import { fetchSuppliers } from '@/lib/suppliers'
 import { DISPATCH_OPTIONS, dispatchModeLabel } from '@/lib/dispatch'
 import { formatSizeScheme, SIZE_SCHEME_OPTIONS, type SizeScheme } from '@/lib/sizes'
 import type { Category, DispatchMode, Supplier } from '@/types/database'
+import { fetchCatalogColors, productColorOptionsToSlugs } from '@/lib/catalogColors'
 import { formatProductInventory, getPrimaryImage, getProductImages } from '@/lib/products'
+import type { CatalogColor } from '@/types/catalogColor'
 import { formatSupabaseError } from '@/lib/supabaseError'
 import type { Product } from '@/types/database'
 
@@ -48,6 +50,7 @@ export function AdminProductsPage() {
   const [variantRows, setVariantRows] = useState<VariantInput[]>([])
   const [useColors, setUseColors] = useState(false)
   const [colorOptions, setColorOptions] = useState<string[]>([])
+  const [catalogColors, setCatalogColors] = useState<CatalogColor[]>([])
   const [newImageFiles, setNewImageFiles] = useState<File[]>([])
   const [imageIdsToDelete, setImageIdsToDelete] = useState<string[]>([])
   const [newImagePreviews, setNewImagePreviews] = useState<string[]>([])
@@ -97,6 +100,12 @@ export function AdminProductsPage() {
       setProducts([])
     }
 
+    try {
+      setCatalogColors(await fetchCatalogColors())
+    } catch {
+      setCatalogColors([])
+    }
+
     setLoading(false)
   }
 
@@ -144,7 +153,12 @@ export function AdminProductsPage() {
       dispatchMode: (p.dispatch_mode ?? 'store') as DispatchMode,
       supplierId: p.supplier_id ?? '',
     })
-    setVariantRows(scheme === 'none' ? [] : variantsFromProduct(p))
+    const colorsOn = Boolean(p.use_colors)
+    setUseColors(colorsOn)
+    setColorOptions(productColorOptionsToSlugs(p.color_options, catalogColors))
+    setVariantRows(
+      scheme === 'none' && !colorsOn ? [] : variantsFromProduct(p, catalogColors)
+    )
     setNewImageFiles([])
     setImageIdsToDelete([])
     setNewImagePreviews((urls) => {
@@ -505,13 +519,18 @@ export function AdminProductsPage() {
             Varía por color (inventario por color o por talla + color)
           </label>
           {useColors && (
-            <ColorOptionsEditor colors={colorOptions} onChange={handleColorOptionsChange} />
+            <ColorOptionsEditor
+              selectedSlugs={colorOptions}
+              catalogColors={catalogColors}
+              onChange={handleColorOptionsChange}
+            />
           )}
           {usesVariants && (
             <ProductVariantEditor
               scheme={form.sizeScheme}
               useColors={useColors}
               colorOptions={colorOptions}
+              catalogColors={catalogColors}
               variants={variantRows}
               onChange={setVariantRows}
             />

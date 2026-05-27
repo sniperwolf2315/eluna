@@ -3,6 +3,12 @@ import { slugify } from '@/lib/format'
 import { DEFAULT_STORE_ORIGIN_CITY } from '@/lib/dispatch'
 import { getSizesForScheme, type SizeScheme } from '@/lib/sizes'
 import { MAX_PRODUCT_IMAGES } from '@/lib/products'
+import {
+  findCatalogColor,
+  normalizeColorKey,
+  productColorOptionsToSlugs,
+} from '@/lib/catalogColors'
+import type { CatalogColor } from '@/types/catalogColor'
 import { variantKey } from '@/lib/variants'
 import type { Category, DispatchMode, OrderStatus, Product } from '@/types/database'
 
@@ -244,25 +250,40 @@ export function buildVariantGrid(
   )
 }
 
-export function variantsFromProduct(product: Product): VariantInput[] {
+function variantColorKey(
+  colorLabel: string,
+  catalogColors: CatalogColor[]
+): string {
+  if (!colorLabel) return ''
+  return (
+    findCatalogColor(catalogColors, colorLabel)?.slug ??
+    normalizeColorKey(colorLabel)
+  )
+}
+
+export function variantsFromProduct(
+  product: Product,
+  catalogColors: CatalogColor[] = []
+): VariantInput[] {
   const scheme = product.size_scheme ?? 'none'
   const useColors = Boolean(product.use_colors)
-  const colorOptions = useColors ? (product.color_options ?? []).filter(Boolean) : ['']
+  const colorOptions = useColors
+    ? productColorOptionsToSlugs(product.color_options, catalogColors)
+    : []
 
   if (scheme === 'none' && !useColors) return []
 
   const existing = new Map(
     (product.product_variants ?? []).map((v) => [
-      variantKey(v.size_label ?? '', v.color_label ?? ''),
+      variantKey(
+        v.size_label ?? '',
+        variantColorKey(v.color_label ?? '', catalogColors)
+      ),
       v,
     ])
   )
 
-  const grid = buildVariantGrid(
-    scheme,
-    useColors,
-    useColors ? colorOptions : []
-  )
+  const grid = buildVariantGrid(scheme, useColors, useColors ? colorOptions : [])
 
   return grid.map((row) => {
     const v = existing.get(variantKey(row.sizeLabel, row.colorLabel))

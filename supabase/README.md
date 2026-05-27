@@ -17,6 +17,7 @@
 | **`order-inventory.sql`** | Migración incremental (BD antiguas). **Nuevas instalaciones:** solo `schema.sql`. |
 | **`migrations/20260526120000_order_inventory.sql`** | Inventario al pedido; **aplicada** en PROD y DEV. En `schema.sql`. |
 | **`migrations/20260527120000_product_variant_colors.sql`** | Colores + talla/color únicos; **aplicada** en PROD y DEV. En `schema.sql`. |
+| **`migrations/20260527140000_catalog_colors.sql`** | Tabla `catalog_colors` (rojo, negro, azul, vinotinto, rosa, blanco) + filtro catálogo. |
 | **`fix-orders-admin.sql`** | Solo si faltan RPC/políticas de admin en una BD vieja (también en `schema.sql`). |
 
 **Edge Functions:** ver **`functions/README.md`** (Wompi, envíos). Config: `config.toml`.
