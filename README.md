@@ -32,8 +32,11 @@ ELUNA/
 │   ├── make-admin.sql  # Promover usuario a admin
 │   └── README.md       # Orden de ejecución y migraciones
 ├── docs/
+│   ├── README.md                    # Índice de documentación
+│   ├── DOCUMENTACION_PROYECTO.md    # Guía completa del proyecto
+│   ├── ENTORNOS.md                  # DEV vs PROD (Supabase, Wompi)
 │   ├── PAGOS_WOMPI.md
-│   └── WOMPI_PASO_A_PASO.md
+│   └── DEPLOY_CLOUDFLARE.md
 ├── scripts/            # Verificación DB y pruebas Wompi
 ├── public/
 └── .env.example
@@ -75,8 +78,10 @@ cp .env.example .env
 
 **Reorganizar tablas (mantiene admin y bucket):** `reset.sql` → `schema.sql`. Detalle en `supabase/README.md`.
 
-**Pagos Wompi:** `docs/PAGOS_WOMPI.md` y `docs/WOMPI_PASO_A_PASO.md` · `npm run check:wompi`  
-**Producción e Inter Rapidísimo:** `docs/PRODUCCION_Y_CATALOGO_TIENDAS.txt`
+**Documentación completa:** [docs/DOCUMENTACION_PROYECTO.md](./docs/DOCUMENTACION_PROYECTO.md) · [docs/README.md](./docs/README.md)  
+**Entornos DEV/PROD:** [docs/ENTORNOS.md](./docs/ENTORNOS.md)  
+**Pagos Wompi:** [docs/PAGOS_WOMPI.md](./docs/PAGOS_WOMPI.md) · `npm run check:wompi`  
+**Producción:** [docs/DEPLOY_CLOUDFLARE.md](./docs/DEPLOY_CLOUDFLARE.md)
 
 ## 4. Desarrollo local
 
@@ -181,10 +186,17 @@ Supabase usa Postgres estándar. Para migrar:
 2. Import en Neon, Railway, o Postgres en VPS.
 3. Actualiza `VITE_SUPABASE_URL` y keys (o adapta el cliente a tu API).
 
+## Funcionalidades actuales
+
+- Catálogo con filtros (categoría, color, orden) e inventario por talla/color
+- Checkout, pedidos invitado o registrado, descuento de stock al crear pedido
+- Pagos **Wompi** (checkout, webhook, sync manual)
+- Correos de pedido vía **Resend** (`send-order-email`)
+- Panel admin: productos, categorías, proveedores, pedidos, usuarios
+- Logo animado en header (configurable con `VITE_BRAND_LOGO_URL`)
+
 ## Próximos pasos
 
-- [x] Integrar **Wompi** en checkout (`docs/PAGOS_WOMPI.md`, funciones en `supabase/functions/`)
-- [ ] Correo de confirmación de pedido (Supabase Edge Functions o Resend)
 - [ ] Dominio propio en Cloudflare
 - [ ] Optimizar imágenes (WebP) al subir
 
