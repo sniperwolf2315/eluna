@@ -53,11 +53,14 @@ npx supabase functions deploy wompi-sync-order --no-verify-jwt
 
 ## 4. URL de eventos en Wompi
 
-En el panel Wompi → **Desarrolladores → Eventos**:
+En el panel Wompi → **Desarrolladores → Eventos** (usa **modo pruebas** si pruebas con `pub_test_`):
 
-```
-https://TU_REF.supabase.co/functions/v1/wompi-webhook
-```
+| Entorno | URL del webhook |
+|---------|-----------------|
+| **DEV** (`eluna-dev`, localhost) | `https://npqutmlvgyuqjcyhdotu.supabase.co/functions/v1/wompi-webhook` |
+| **PROD** (`eluna`, pages.dev) | `https://mklpiarretlmlopwwfwu.supabase.co/functions/v1/wompi-webhook` |
+
+Solo puedes tener **una** URL activa en el panel. Si pruebas en localhost contra DEV, la URL debe ser la de **DEV**; si apunta a PROD, los pedidos en DEV quedan en `pendiente` aunque Wompi cobre bien.
 
 Activa al menos: `transaction.updated`.
 

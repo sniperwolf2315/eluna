@@ -2,6 +2,20 @@ import { supabase } from '@/lib/supabase'
 import type { ShippingEstimate } from '@/lib/shipping'
 import type { CartItem, CheckoutForm, Order, OrderStatus } from '@/types/database'
 
+function orderStockErrorMessage(err: unknown): string | null {
+  const msg =
+    err && typeof err === 'object' && 'message' in err
+      ? String((err as { message?: string }).message)
+      : String(err)
+  if (msg.includes('insufficient_stock')) {
+    return 'No hay stock suficiente para completar el pedido. Revisa cantidades o tallas.'
+  }
+  if (msg.includes('empty_order')) {
+    return 'El carrito está vacío.'
+  }
+  return null
+}
+
 export async function createOrder(
   items: CartItem[],
   form: CheckoutForm,
@@ -12,25 +26,57 @@ export async function createOrder(
   const total = subtotal + shipping.cost
   const orderId = crypto.randomUUID()
 
-  const { error: orderError } = await supabase
-    .from('orders')
-    .insert({
-      id: orderId,
-      user_id: userId,
-      status: 'pendiente',
-      customer_name: form.customerName,
-      customer_email: form.customerEmail,
-      customer_phone: form.customerPhone || null,
-      shipping_address: form.shippingAddress,
-      shipping_department: form.shippingDepartment,
-      shipping_municipality: form.shippingMunicipality,
-      shipping_city: form.shippingMunicipality,
-      shipping_notes: form.shippingNotes || null,
-      subtotal,
-      shipping_cost: shipping.cost,
-      shipping_carrier: shipping.carrier,
-      total,
-    })
+  const pItems = items.map((item) => ({
+    product_id: item.productId,
+    variant_id: item.variantId ?? '',
+    size_label: item.sizeLabel ?? '',
+    product_name: item.sizeLabel ? `${item.name} (Talla ${item.sizeLabel})` : item.name,
+    unit_price: item.price,
+    quantity: item.quantity,
+    line_total: item.price * item.quantity,
+  }))
+
+  const { error: rpcError } = await supabase.rpc('create_order_with_stock', {
+    p_order_id: orderId,
+    p_user_id: userId,
+    p_customer_name: form.customerName,
+    p_customer_email: form.customerEmail,
+    p_customer_phone: form.customerPhone || null,
+    p_shipping_address: form.shippingAddress,
+    p_shipping_department: form.shippingDepartment,
+    p_shipping_municipality: form.shippingMunicipality,
+    p_shipping_city: form.shippingMunicipality,
+    p_shipping_notes: form.shippingNotes || null,
+    p_subtotal: subtotal,
+    p_shipping_cost: shipping.cost,
+    p_shipping_carrier: shipping.carrier,
+    p_total: total,
+    p_items: pItems,
+  })
+
+  if (!rpcError) return orderId
+
+  const stockMsg = orderStockErrorMessage(rpcError)
+  if (stockMsg) throw new Error(stockMsg)
+
+  // Respaldo si aún no ejecutaste order-inventory.sql en la base
+  const { error: orderError } = await supabase.from('orders').insert({
+    id: orderId,
+    user_id: userId,
+    status: 'pendiente',
+    customer_name: form.customerName,
+    customer_email: form.customerEmail,
+    customer_phone: form.customerPhone || null,
+    shipping_address: form.shippingAddress,
+    shipping_department: form.shippingDepartment,
+    shipping_municipality: form.shippingMunicipality,
+    shipping_city: form.shippingMunicipality,
+    shipping_notes: form.shippingNotes || null,
+    subtotal,
+    shipping_cost: shipping.cost,
+    shipping_carrier: shipping.carrier,
+    total,
+  })
 
   if (orderError) throw orderError
 

@@ -9,6 +9,7 @@ Funciones serverless en Supabase (Deno). Se despliegan con la CLI de Supabase.
 | `wompi-checkout` | `false` | Firma de integridad y datos para el formulario Checkout Web de Wompi |
 | `wompi-webhook` | `false` | Recibe eventos Wompi (`transaction.updated`) y marca pedidos como `pagado` |
 | `wompi-sync-order` | `false` | Consulta estado en API Wompi y actualiza pedido (respaldo si falla el webhook) |
+| `send-order-email` | `false` | Envia correos por estado del pedido usando Resend |
 | `interrapidisimo-quote` | `true` | Cotización de envío vía Skydropx / Inter Rapidísimo |
 
 Configuración JWT: `supabase/config.toml`.
@@ -25,9 +26,9 @@ Código compartido: `_shared/wompi.ts` (helpers Wompi y service role).
 | `WOMPI_INTEGRITY_SECRET` | Secreto integridad (`test_integrity_…` / `prod_integrity_…`) |
 | `WOMPI_EVENTS_SECRET` | Secreto eventos (`test_events_…` / `prod_events_…`) |
 | `WOMPI_REDIRECT_BASE` | URL pública de la tienda (producción). En local no se usa en redirect (ver abajo) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Clave **secret** del proyecto (`sb_secret_…` o JWT `service_role`) — **no** la publishable |
+| `SERVICE_ROLE_KEY` | Solo si falla el rol automático: clave **secret** del proyecto (`sb_secret_…`) — **no** uses prefijo `SUPABASE_` en Secrets |
 
-`SUPABASE_URL` lo inyecta Supabase automáticamente.
+`SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` los inyecta Supabase automáticamente. **No** los agregues manualmente en Secrets (el panel rechaza nombres con prefijo `SUPABASE_`).
 
 ### Envíos (opcional)
 
@@ -35,6 +36,14 @@ Código compartido: `_shared/wompi.ts` (helpers Wompi y service role).
 |--------|-------------|
 | `SKYDROPX_API_KEY` | API Skydropx |
 | `INTER_RAPIDISIMO_TEMPLATE_ID` | Origen / bodega en Skydropx |
+
+### Correos (Resend)
+
+| Secret | Descripción |
+|--------|-------------|
+| `RESEND_API_KEY` | API key de Resend (`re_...`) |
+| `RESEND_FROM_EMAIL` | Remitente (`onboarding@resend.dev` en pruebas) |
+| `PUBLIC_SITE_URL` | URL pública para enlaces del pedido (ej. `https://eluna-7y4.pages.dev`) |
 
 ## Desplegar
 
@@ -45,6 +54,7 @@ npx.cmd supabase link --project-ref TU_REF
 npx.cmd supabase functions deploy wompi-checkout
 npx.cmd supabase functions deploy wompi-webhook
 npx.cmd supabase functions deploy wompi-sync-order
+npx.cmd supabase functions deploy send-order-email
 npx.cmd supabase functions deploy interrapidisimo-quote
 ```
 

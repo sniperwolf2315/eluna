@@ -12,6 +12,8 @@
 | **`normalize-db.sql`** | Migración suave (columnas, RLS, RPC) sin borrar datos. |
 | **`fix-orders-admin.sql`** | RPC listar/actualizar pedidos para admin. |
 | **`diagnostico-pedidos.sql`** | Consultas rápidas de depuración. |
+| **`clear-orders.sql`** | Borra solo pedidos de prueba (conserva catálogo y admin). |
+| **`clear-catalog.sql`** | Vacía productos/categorías/proveedores para recargar desde admin. |
 
 **Edge Functions:** ver **`functions/README.md`** (Wompi, envíos). Config: `config.toml`.
 

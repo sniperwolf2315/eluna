@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from '@/lib/supabase'
+import { formatEdgeFunctionError } from '@/lib/supabaseError'
 
 export interface WompiCheckoutParams {
   publicKey: string
@@ -27,12 +28,20 @@ export async function fetchWompiCheckout(
     body: { orderId, customerEmail, redirectBase },
   })
 
-  if (error) throw error
+  if (error) throw new Error(await formatEdgeFunctionError(error))
   if (data?.error) throw new Error(String(data.error))
 
   const raw = data as Record<string, unknown>
+  const publicKey = String(raw.publicKey ?? raw.public_key ?? '').trim()
+
+  if (!publicKey.startsWith('pub_test_') && !publicKey.startsWith('pub_prod_')) {
+    throw new Error(
+      'WOMPI_PUBLIC_KEY inválida en Supabase (Edge Functions → Secrets). Debe ser la llave pública pub_test_… o pub_prod_… del panel Wompi, igual que en tu .env (sin comillas).'
+    )
+  }
+
   return {
-    publicKey: String(raw.publicKey ?? raw.public_key ?? ''),
+    publicKey,
     currency: 'COP',
     amountInCents: Number(raw.amountInCents ?? raw.amount_in_cents ?? 0),
     reference: String(raw.reference ?? ''),

@@ -23,7 +23,7 @@ import {
   type SizeScheme,
 } from '@/lib/sizes'
 import type { Category, DispatchMode, Supplier } from '@/types/database'
-import { getAvailableStock, getPrimaryImage, getProductImages } from '@/lib/products'
+import { formatProductInventory, getPrimaryImage, getProductImages } from '@/lib/products'
 import { formatSupabaseError } from '@/lib/supabaseError'
 import type { Product } from '@/types/database'
 
@@ -53,6 +53,7 @@ export function AdminProductsPage() {
   const [imageIdsToDelete, setImageIdsToDelete] = useState<string[]>([])
   const [newImagePreviews, setNewImagePreviews] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
   const [filterCategory, setFilterCategory] = useState('')
 
   const usesSizes = form.sizeScheme !== 'none'
@@ -61,6 +62,10 @@ export function AdminProductsPage() {
 
   function defaultCategoryId(cats: Category[]) {
     return cats[0]?.id ?? ''
+  }
+
+  function resolvedCategoryId() {
+    return form.categoryId || defaultCategoryId(categories)
   }
 
   async function load() {
@@ -99,6 +104,12 @@ export function AdminProductsPage() {
     load()
   }, [])
 
+  useEffect(() => {
+    if (showForm && categories.length > 0 && !form.categoryId) {
+      setForm((f) => ({ ...f, categoryId: defaultCategoryId(categories) }))
+    }
+  }, [showForm, categories, form.categoryId])
+
   function resetForm() {
     setEditingId(null)
     setForm({
@@ -114,6 +125,7 @@ export function AdminProductsPage() {
       return []
     })
     setShowForm(false)
+    setFormError(null)
   }
 
   function startEdit(p: Product) {
@@ -138,6 +150,7 @@ export function AdminProductsPage() {
       return []
     })
     setShowForm(true)
+    setFormError(null)
   }
 
   function handlePickImages(files: FileList | null) {
@@ -179,17 +192,28 @@ export function AdminProductsPage() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    setFormError(null)
 
-    if (!form.categoryId) {
-      alert('Selecciona una categoría.')
+    const categoryId = resolvedCategoryId()
+    if (!categoryId) {
+      setFormError('Crea al menos una categoría antes de guardar el producto.')
       return
     }
     if (usesSupplier && !form.supplierId) {
-      alert('Selecciona un proveedor.')
+      setFormError('Selecciona un proveedor o cambia el despacho a “Tienda Eluna”.')
       return
     }
     if (usesSizes && !variantRows.some((v) => v.enabled && v.stock > 0)) {
-      alert('Activa al menos una talla con stock mayor a 0.')
+      setFormError('Activa al menos una talla con stock mayor a 0.')
+      return
+    }
+    if (!form.name.trim()) {
+      setFormError('El nombre del producto es obligatorio.')
+      return
+    }
+    const price = Number(form.price)
+    if (!Number.isFinite(price) || price < 0) {
+      setFormError('Indica un precio válido.')
       return
     }
 
@@ -200,11 +224,11 @@ export function AdminProductsPage() {
         : 0
     const totalImages = keptImages + newImageFiles.length
     if (!editingId && totalImages === 0) {
-      alert('Añade al menos una imagen del producto.')
+      setFormError('Añade al menos una imagen del producto (campo obligatorio).')
       return
     }
     if (totalImages > MAX_PRODUCT_IMAGES) {
-      alert(`Máximo ${MAX_PRODUCT_IMAGES} imágenes por producto.`)
+      setFormError(`Máximo ${MAX_PRODUCT_IMAGES} imágenes por producto.`)
       return
     }
 
@@ -215,7 +239,7 @@ export function AdminProductsPage() {
         description: form.description,
         price: Number(form.price),
         stock: usesSizes ? 0 : Number(form.stock),
-        categoryId: form.categoryId,
+        categoryId,
         isActive: form.isActive,
         sizeScheme: form.sizeScheme,
         dispatchMode: form.dispatchMode,
@@ -236,7 +260,7 @@ export function AdminProductsPage() {
       resetForm()
       load()
     } catch (err) {
-      alert(`Error al guardar. ${formatSupabaseError(err)}`)
+      setFormError(`Error al guardar. ${formatSupabaseError(err)}`)
     } finally {
       setSubmitting(false)
     }
@@ -277,6 +301,7 @@ export function AdminProductsPage() {
             else {
               resetForm()
               setShowForm(true)
+              setFormError(null)
             }
           }}
           disabled={loading || categories.length === 0}
@@ -466,6 +491,9 @@ export function AdminProductsPage() {
             <p className="muted small">
               La primera imagen es la principal en el catálogo. En la ficha del producto el
               cliente puede deslizar o elegir entre todas.
+              {!editingId && newImageFiles.length === 0 && (
+                <strong className="block"> Obligatorio al crear un producto nuevo.</strong>
+              )}
             </p>
 
             {(existingImages.length > 0 || newImagePreviews.length > 0) && (
@@ -520,6 +548,8 @@ export function AdminProductsPage() {
               <p className="muted small">Puedes añadir {imageSlotsLeft} imagen(es) más.</p>
             )}
           </fieldset>
+          {formError && <p className="error-text admin-alert">{formError}</p>}
+
           <div className="form-actions">
             <button type="submit" className="btn btn-primary" disabled={submitting}>
               {submitting ? 'Guardando…' : editingId ? 'Actualizar' : 'Crear producto'}
@@ -536,7 +566,6 @@ export function AdminProductsPage() {
       <div className="admin-product-list">
         {filtered.map((p) => {
           const img = getPrimaryImage(p)
-          const stock = getAvailableStock(p)
           return (
             <article key={p.id} className="admin-card admin-card-row">
               {img ? (
@@ -547,7 +576,8 @@ export function AdminProductsPage() {
               <div className="admin-card-body">
                 <h3>{p.name}</h3>
                 <p className="muted small">
-                  {p.categories?.name ?? '—'} · {formatPrice(p.price)} · Stock {stock}
+                  {p.categories?.name ?? '—'} · {formatPrice(p.price)} · Inventario:{' '}
+                  {formatProductInventory(p)}
                   {p.size_scheme && p.size_scheme !== 'none'
                     ? ` · ${formatSizeScheme(p.size_scheme)}`
                     : ''}{' '}

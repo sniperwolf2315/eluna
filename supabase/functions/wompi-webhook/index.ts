@@ -4,6 +4,7 @@
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { getServiceRoleKey, orderIdFromReference } from '../_shared/wompi.ts'
+import { fetchOrderForEmail, sendOrderEmail } from '../_shared/orderEmail.ts'
 
 async function sha256Hex(text: string): Promise<string> {
   const data = new TextEncoder().encode(text)
@@ -109,7 +110,7 @@ Deno.serve(async (req) => {
       payment_reference: tx.id ?? tx.reference,
     })
     .eq('id', orderId)
-    .select('id')
+    .select('id, customer_email')
     .maybeSingle()
 
   if (error) {
@@ -121,6 +122,20 @@ Deno.serve(async (req) => {
     console.warn('wompi-webhook: pedido no encontrado en DB', orderId)
   } else {
     console.log('wompi-webhook: pedido marcado pagado', orderId)
+    try {
+      const resendApiKey = Deno.env.get('RESEND_API_KEY')?.trim()
+      if (resendApiKey) {
+        const fromEmail = Deno.env.get('RESEND_FROM_EMAIL')?.trim() || 'onboarding@resend.dev'
+        const orderUrlBase =
+          Deno.env.get('PUBLIC_SITE_URL')?.trim() ||
+          Deno.env.get('WOMPI_REDIRECT_BASE')?.trim() ||
+          'https://eluna-7y4.pages.dev'
+        const order = await fetchOrderForEmail(supabase, orderId)
+        await sendOrderEmail(order, 'order_paid', resendApiKey, fromEmail, orderUrlBase)
+      }
+    } catch (mailErr) {
+      console.warn('wompi-webhook: no se pudo enviar correo de pago', mailErr)
+    }
   }
 
   return new Response('ok', { status: 200 })

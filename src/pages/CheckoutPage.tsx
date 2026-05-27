@@ -13,6 +13,7 @@ import { formatPrice } from '@/lib/format'
 import { validateCartAgainstCatalog } from '@/lib/cartValidation'
 import { isWompiConfigured } from '@/lib/payments'
 import { createOrder } from '@/lib/orders'
+import { triggerOrderEmail } from '@/lib/orderEmails'
 
 import { quoteShipping, type ShippingEstimate } from '@/lib/shipping'
 
@@ -252,6 +253,11 @@ export function CheckoutPage() {
       )
 
       const orderId = await createOrder(valid, form, user?.id ?? null, finalShipping)
+      try {
+        await triggerOrderEmail('order_created', orderId, form.customerEmail)
+      } catch (mailErr) {
+        console.warn('No se pudo enviar correo de confirmacion:', mailErr)
+      }
 
       clearCart()
 

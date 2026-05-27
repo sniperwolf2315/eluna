@@ -93,6 +93,7 @@ export interface Order {
   shipping_carrier?: string | null
   payment_reference: string | null
   payment_provider: string | null
+  inventory_applied?: boolean
   created_at: string
   updated_at: string
   order_items?: OrderItem[]

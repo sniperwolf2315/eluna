@@ -37,6 +37,9 @@ function getServiceRoleKey(): string | null {
   const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
   if (legacy) return legacy
 
+  const manual = cleanSecret(Deno.env.get('SERVICE_ROLE_KEY'))
+  if (manual) return manual
+
   const secretKeys = Deno.env.get('SUPABASE_SECRET_KEYS')
   if (!secretKeys) return null
 
@@ -82,6 +85,15 @@ Deno.serve(async (req) => {
 
     const isTestKey = publicKey.startsWith('pub_test_')
     const isProdKey = publicKey.startsWith('pub_prod_')
+    if (!isTestKey && !isProdKey) {
+      return json(
+        {
+          error:
+            'WOMPI_PUBLIC_KEY inválida en Secrets. Copia la llave pública del panel Wompi (pub_test_… o pub_prod_…), sin comillas ni espacios.',
+        },
+        503
+      )
+    }
     if (isTestKey && !integritySecret.startsWith('test_integrity_')) {
       return json(
         {
@@ -137,18 +149,15 @@ Deno.serve(async (req) => {
       integritySecret
     )
 
-    const redirectBase = (
-      Deno.env.get('WOMPI_REDIRECT_BASE') ||
-      (typeof clientRedirectBase === 'string' ? clientRedirectBase : '') ||
-      req.headers.get('origin') ||
-      ''
-    ).replace(/\/$/, '')
+    const redirectBase = resolveRedirectBase(
+      clientRedirectBase,
+      Deno.env.get('WOMPI_REDIRECT_BASE'),
+      req.headers.get('origin')
+    )
 
-    // CloudFront de Wompi bloquea redirect-url con localhost (403). Solo URLs públicas.
-    const redirectUrl =
-      redirectBase && !isBlockedRedirectBase(redirectBase)
-        ? `${redirectBase}/pedido/${order.id}?email=${encodeURIComponent(order.customer_email)}&pago=wompi`
-        : ''
+    const redirectUrl = redirectBase
+      ? `${redirectBase}/pedido/${order.id}?email=${encodeURIComponent(order.customer_email)}&pago=wompi`
+      : ''
 
     await supabase
       .from('orders')
@@ -170,6 +179,26 @@ Deno.serve(async (req) => {
     return json({ error: String(e) }, 500)
   }
 })
+
+/** No usar WOMPI_REDIRECT_BASE de prod cuando el checkout es en localhost (evita mezclar bases). */
+function resolveRedirectBase(
+  clientRedirectBase: unknown,
+  envRedirectBase: string | undefined,
+  requestOrigin: string | null
+): string {
+  const client =
+    typeof clientRedirectBase === 'string' ? clientRedirectBase.trim().replace(/\/$/, '') : ''
+  const env = envRedirectBase?.trim().replace(/\/$/, '') ?? ''
+  const origin = requestOrigin?.trim().replace(/\/$/, '') ?? ''
+
+  if (client && isBlockedRedirectBase(client)) {
+    return ''
+  }
+  if (client && !isBlockedRedirectBase(client)) return client
+  if (env && !isBlockedRedirectBase(env)) return env
+  if (origin && !isBlockedRedirectBase(origin)) return origin
+  return ''
+}
 
 function isBlockedRedirectBase(base: string): boolean {
   try {

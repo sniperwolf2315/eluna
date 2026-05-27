@@ -15,8 +15,12 @@ export function orderIdFromReference(reference: string): string | null {
 }
 
 export function getServiceRoleKey(): string | null {
+  // Supabase inyecta SUPABASE_SERVICE_ROLE_KEY automáticamente (no se puede crear en Secrets).
   const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
   if (legacy) return legacy
+
+  const manual = cleanSecret(Deno.env.get('SERVICE_ROLE_KEY'))
+  if (manual) return manual
 
   const secretKeys = Deno.env.get('SUPABASE_SECRET_KEYS')
   if (!secretKeys) return null

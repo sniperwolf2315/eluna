@@ -26,6 +26,25 @@ export function getAvailableStock(product: Product): number {
   return product.stock
 }
 
+/** Inventario para panel admin: unidades totales o desglose por talla */
+export function formatProductInventory(product: Product): string {
+  const total = getAvailableStock(product)
+  if (!productHasSizes(product)) {
+    return `${total} uds.`
+  }
+
+  const variants = [...(product.product_variants ?? [])].sort(
+    (a, b) => a.sort_order - b.sort_order || a.size_label.localeCompare(b.size_label)
+  )
+
+  if (variants.length === 0) {
+    return `${total} uds. (sin tallas cargadas)`
+  }
+
+  const breakdown = variants.map((v) => `${v.size_label}: ${v.stock}`).join(' · ')
+  return `${total} uds. — ${breakdown}`
+}
+
 async function runProductQuery(
   categoryId: string | null,
   sort: ProductSort

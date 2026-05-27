@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { OrderStatusBadge } from '@/components/OrderStatusBadge'
 import { formatPrice } from '@/lib/format'
@@ -18,6 +18,7 @@ export function OrderPage() {
   const [error, setError] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
   const [syncMessage, setSyncMessage] = useState<string | null>(null)
+  const [manualTxId, setManualTxId] = useState('')
 
   const loadOrder = useCallback(() => {
     if (!id) return Promise.resolve()
@@ -74,6 +75,32 @@ export function OrderPage() {
     }
   }, [id, email, wompiTransactionId, order?.status, loadOrder])
 
+  async function confirmPaymentManually(e: FormEvent) {
+    e.preventDefault()
+    if (!id || !email || !manualTxId.trim()) return
+
+    setSyncing(true)
+    setSyncMessage(null)
+    try {
+      const result = await syncWompiOrderPayment(id, email, manualTxId.trim())
+      if (result.updated || result.alreadyPaid) {
+        await loadOrder()
+        setSyncMessage('Pago confirmado.')
+        setManualTxId('')
+      } else if (result.message) {
+        setSyncMessage(result.message)
+      } else if (result.status && result.status !== 'APPROVED') {
+        setSyncMessage(`Estado en Wompi: ${result.status}`)
+      } else if (result.error) {
+        setSyncMessage(result.error)
+      }
+    } catch {
+      setSyncMessage('No se pudo verificar el pago. Revisa el ID de transacción.')
+    } finally {
+      setSyncing(false)
+    }
+  }
+
   if (loading) return <div className="page"><p className="muted">Cargando…</p></div>
   if (error || !order) {
     return (
@@ -103,14 +130,38 @@ export function OrderPage() {
             <p>
               {wompiTransactionId
                 ? 'Confirmando tu pago con Wompi…'
-                : 'Si pagaste en Wompi, el estado se actualiza por webhook. En local sin redirección, configura la URL de eventos en el panel Wompi (ver docs/PAGOS_WOMPI.md).'}
+                : 'Si pagaste en Wompi, el estado se actualiza por webhook o con el ID de transacción abajo.'}
             </p>
           ) : (
             <p>Este pedido está pendiente de pago.</p>
           )}
+          <form onSubmit={confirmPaymentManually} style={{ marginTop: '0.75rem' }}>
+            <label className="small muted" htmlFor="wompi-tx-id">
+              ¿Ya pagaste? Pega el ID de transacción Wompi (comprobante o panel Wompi)
+            </label>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.35rem' }}>
+              <input
+                id="wompi-tx-id"
+                type="text"
+                className="input"
+                placeholder="ej. 12101649-1779764455-40232"
+                value={manualTxId}
+                onChange={(ev) => setManualTxId(ev.target.value)}
+                disabled={syncing}
+                style={{ flex: '1 1 12rem', minWidth: 0 }}
+              />
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={syncing || !manualTxId.trim()}
+              >
+                Confirmar pago
+              </button>
+            </div>
+          </form>
           <Link
             to={`/pedido/${order.id}/pagar?email=${encodeURIComponent(email)}`}
-            className="btn btn-primary"
+            className="btn btn-ghost"
             style={{ marginTop: '0.75rem' }}
           >
             Pagar con Wompi

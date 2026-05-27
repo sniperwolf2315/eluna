@@ -1,10 +1,14 @@
 -- =============================================================================
 -- ELUNA — Storage (ejecutar después de schema.sql)
 -- =============================================================================
--- 1) Supabase Dashboard → Storage → New bucket
---    ID: product-images | Public: sí
--- 2) Ejecuta este archivo en SQL Editor
+-- Crea bucket + políticas. Alternativa manual: Dashboard → Storage → product-images (público)
 -- =============================================================================
+
+insert into storage.buckets (id, name, public)
+values ('product-images', 'product-images', true)
+on conflict (id) do update
+set public = excluded.public,
+    name = excluded.name;
 
 drop policy if exists "product_images_public_read" on storage.objects;
 drop policy if exists "product_images_admin_upload" on storage.objects;

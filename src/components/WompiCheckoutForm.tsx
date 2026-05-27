@@ -15,11 +15,14 @@ export function WompiCheckoutForm({ checkout, totalCop }: WompiCheckoutFormProps
   const signature = checkout.integritySignature?.trim() ?? ''
   const publicKey = checkout.publicKey?.trim() ?? ''
 
-  if (!publicKey.startsWith('pub_')) {
+  if (!publicKey.startsWith('pub_test_') && !publicKey.startsWith('pub_prod_')) {
     return (
       <p className="error-text">
-        Llave pública de Wompi inválida. Revisa VITE_WOMPI_PUBLIC_KEY y el secret WOMPI_PUBLIC_KEY
-        en Supabase.
+        La pasarela no recibió una llave pública válida desde Supabase. En el proyecto{' '}
+        <strong>DEV</strong> (o el que uses), Edge Functions → Secrets →{' '}
+        <code>WOMPI_PUBLIC_KEY</code> debe ser exactamente tu <code>pub_test_…</code> del panel
+        Wompi (la misma que <code>VITE_WOMPI_PUBLIC_KEY</code> en <code>.env</code>). Sin comillas.
+        Luego recarga esta página.
       </p>
     )
   }

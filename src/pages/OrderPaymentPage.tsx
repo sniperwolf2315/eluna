@@ -5,7 +5,7 @@ import { formatPrice } from '@/lib/format'
 import { isWompiConfigured } from '@/lib/payments'
 import { fetchOrderById } from '@/lib/orders'
 import { fetchWompiCheckout } from '@/lib/wompi'
-import { formatSupabaseError } from '@/lib/supabaseError'
+import { formatEdgeFunctionError } from '@/lib/supabaseError'
 import type { Order } from '@/types/database'
 
 export function OrderPaymentPage() {
@@ -43,7 +43,7 @@ export function OrderPaymentPage() {
         const params = await fetchWompiCheckout(id, email)
         setCheckout(params)
       })
-      .catch((err) => setError(formatSupabaseError(err)))
+      .catch(async (err) => setError(await formatEdgeFunctionError(err)))
       .finally(() => setLoading(false))
   }, [id, email])
 
