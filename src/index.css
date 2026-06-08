@@ -1783,6 +1783,33 @@ code {
   cursor: pointer;
 }
 
+.inventory-vendor-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.inventory-vendor-list li {
+  margin: 0.15rem 0;
+}
+
+.inventory-transfer-hint {
+  margin: 0 0 1rem;
+}
+
+.admin-filter-search {
+  display: block;
+  margin-bottom: 1rem;
+  max-width: 320px;
+}
+
+.admin-filter-search input {
+  display: block;
+  width: 100%;
+  margin-top: 0.35rem;
+}
+
 .admin-filter-form .form-row {
   align-items: end;
 }

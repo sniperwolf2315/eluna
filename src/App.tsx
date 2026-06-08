@@ -23,6 +23,8 @@ import { AdminAccountingPage } from '@/pages/admin/AdminAccountingPage'
 import { AdminPhysicalSalesPage } from '@/pages/admin/AdminPhysicalSalesPage'
 import { VendorSalesPage } from '@/pages/admin/VendorSalesPage'
 import { VendorWalletPage } from '@/pages/admin/VendorWalletPage'
+import { AdminInventoryControlPage } from '@/pages/admin/AdminInventoryControlPage'
+import { VendorMovementsPage } from '@/pages/admin/VendorMovementsPage'
 
 export default function App() {
   return (
@@ -47,6 +49,15 @@ export default function App() {
               <Route path="inventario" element={<VendorInventoryPage />} />
               <Route path="mi-cartera" element={<VendorWalletPage />} />
               <Route path="apartados" element={<VendorSalesPage />} />
+              <Route path="movimientos" element={<VendorMovementsPage />} />
+              <Route
+                path="control-inventario"
+                element={
+                  <RequireAdmin>
+                    <AdminInventoryControlPage />
+                  </RequireAdmin>
+                }
+              />
               <Route
                 path="vendedores"
                 element={

@@ -26,6 +26,7 @@ export function AdminLayout() {
             <>
               <Link to="/admin">Pedidos</Link>
               <Link to="/admin/vendedores">Vendedores</Link>
+              <Link to="/admin/control-inventario">Inventario</Link>
               <Link to="/admin/ventas-fisicas">Ventas físicas</Link>
               <Link to="/admin/contabilidad">Contabilidad</Link>
               <Link to="/admin/productos">Productos</Link>
@@ -37,6 +38,7 @@ export function AdminLayout() {
           {isVendor && (
             <>
               <Link to="/admin/inventario">Mi inventario</Link>
+              <Link to="/admin/movimientos">Movimientos</Link>
               <Link to="/admin/mi-cartera">Mi cartera</Link>
               <Link to="/admin/apartados">Mis apartados</Link>
             </>
