@@ -11,6 +11,8 @@ const vendorProductSelect = `
 
 export type VendorSaleStatus = 'apartado' | 'confirmado' | 'cancelado'
 
+export type VendorStockSource = 'store' | 'vendor'
+
 export interface VendorSaleItem {
   id: string
   product_id: string | null
@@ -22,6 +24,43 @@ export interface VendorSaleItem {
   retail_price: number
   quantity: number
   line_total: number
+  stock_source: VendorStockSource
+}
+
+export interface VendorCatalogLine {
+  product_id: string
+  variant_id: string | null
+  size_label: string
+  color_label: string
+  product_name: string
+  product_slug: string
+  unit_cost: number
+  store_quantity: number
+  vendor_quantity: number
+  pending_delivery_quantity: number
+  image_url: string | null
+}
+
+export type VendorDeliveryStatus = 'pendiente' | 'entregado' | 'cancelado'
+
+export interface VendorPhysicalDelivery {
+  id: string
+  vendor_id: string
+  vendor_name: string
+  vendor_sale_id: string
+  product_id: string
+  variant_id: string | null
+  quantity: number
+  unit_cost: number
+  status: VendorDeliveryStatus
+  notes: string | null
+  created_at: string
+  delivered_at: string | null
+  product_name: string
+  size_label: string
+  color_label: string
+  customer_name: string | null
+  customer_phone: string | null
 }
 
 export interface VendorSale {
@@ -49,6 +88,7 @@ export interface VendorApartadoLine {
   colorLabel: string | null
   productName: string
   quantity: number
+  stockSource: VendorStockSource
 }
 
 function vendorSaleErrorMessage(err: unknown): string | null {
@@ -56,8 +96,11 @@ function vendorSaleErrorMessage(err: unknown): string | null {
     err && typeof err === 'object' && 'message' in err
       ? String((err as { message?: string }).message)
       : String(err)
-  if (msg.includes('insufficient_vendor_stock') || msg.includes('insufficient_stock')) {
-    return 'No tienes unidades asignadas suficientes para apartar este artículo.'
+  if (msg.includes('insufficient_vendor_stock')) {
+    return 'No tienes suficiente inventario físico asignado para este artículo.'
+  }
+  if (msg.includes('insufficient_stock')) {
+    return 'No hay stock suficiente en la tienda virtual para este artículo.'
   }
   if (msg.includes('empty_sale')) {
     return 'Agrega al menos un producto.'
@@ -67,6 +110,12 @@ function vendorSaleErrorMessage(err: unknown): string | null {
   }
   if (msg.includes('invalid_status')) {
     return 'Solo se pueden confirmar o cancelar ventas en estado apartado.'
+  }
+  if (msg.includes('invalid_delivery_status')) {
+    return 'Esta entrega ya fue procesada.'
+  }
+  if (msg.includes('delivery_not_found')) {
+    return 'Entrega no encontrada.'
   }
   return null
 }
@@ -91,6 +140,56 @@ export async function fetchVendorInventory(): Promise<Product[]> {
 
 export { fetchVendorStock, type VendorStockLine } from '@/lib/vendorWallet'
 
+export function stockSourceLabel(source: VendorStockSource): string {
+  return source === 'store'
+    ? 'Bodega / tienda virtual (entrega pendiente)'
+    : 'Inventario físico en mano'
+}
+
+export function deliveryStatusLabel(status: VendorDeliveryStatus): string {
+  switch (status) {
+    case 'pendiente':
+      return 'Pendiente de entrega'
+    case 'entregado':
+      return 'Entregado'
+    case 'cancelado':
+      return 'Cancelado'
+  }
+}
+
+export async function fetchVendorCatalogInventory(
+  vendorId?: string
+): Promise<VendorCatalogLine[]> {
+  const { data, error } = await supabase.rpc('get_vendor_catalog_inventory', {
+    p_vendor_id: vendorId ?? null,
+  })
+  if (error) throw error
+  return (data ?? []) as VendorCatalogLine[]
+}
+
+export async function fetchVendorPhysicalDeliveries(
+  vendorId?: string,
+  status: VendorDeliveryStatus | null = 'pendiente'
+): Promise<VendorPhysicalDelivery[]> {
+  const { data, error } = await supabase.rpc('get_vendor_physical_deliveries', {
+    p_vendor_id: vendorId ?? null,
+    p_status: status,
+  })
+  if (error) throw new Error(vendorSaleErrorMessage(error) ?? error.message)
+  return (data ?? []) as VendorPhysicalDelivery[]
+}
+
+export async function deliverVendorPhysicalStock(
+  deliveryId: string,
+  notes?: string
+): Promise<void> {
+  const { error } = await supabase.rpc('deliver_vendor_physical_stock', {
+    p_delivery_id: deliveryId,
+    p_notes: notes ?? null,
+  })
+  if (error) throw new Error(vendorSaleErrorMessage(error) ?? error.message)
+}
+
 export async function fetchVendorSales(): Promise<VendorSale[]> {
   const { data, error } = await supabase.rpc('get_vendor_sales_for_staff')
   if (error) throw error
@@ -109,6 +208,7 @@ export async function createVendorApartado(
     color_label: line.colorLabel ?? '',
     product_name: formatLineItemName(line.productName, line.sizeLabel, line.colorLabel),
     quantity: line.quantity,
+    stock_source: line.stockSource,
   }))
 
   const { error } = await supabase.rpc('create_vendor_sale_apartado', {

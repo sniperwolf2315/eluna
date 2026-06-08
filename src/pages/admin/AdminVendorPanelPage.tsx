@@ -5,6 +5,11 @@ import { fetchAdminProducts } from '@/lib/admin'
 import { productHasSizes } from '@/lib/products'
 import { variantOptionLabel } from '@/lib/variants'
 import {
+  deliverVendorPhysicalStock,
+  fetchVendorPhysicalDeliveries,
+  type VendorPhysicalDelivery,
+} from '@/lib/vendorSales'
+import {
   assignVendorStock,
   fetchVendorStock,
   fetchVendorsForAdmin,
@@ -48,9 +53,20 @@ export function AdminVendorPanelPage() {
   const [paymentNotes, setPaymentNotes] = useState('')
 
   const [creditLimit, setCreditLimit] = useState('')
+  const [pendingDeliveries, setPendingDeliveries] = useState<VendorPhysicalDelivery[]>([])
+  const [deliveringId, setDeliveringId] = useState<string | null>(null)
 
   const selectedProduct = products.find((p) => p.id === assignProductId)
   const variantOptions = selectedProduct?.product_variants?.filter((v) => v.stock >= 0) ?? []
+
+  async function loadPendingDeliveries() {
+    try {
+      setPendingDeliveries(await fetchVendorPhysicalDeliveries())
+    } catch (err) {
+      setError(formatSupabaseError(err))
+      setPendingDeliveries([])
+    }
+  }
 
   async function loadVendorsAndProducts() {
     setLoading(true)
@@ -62,6 +78,7 @@ export function AdminVendorPanelPage() {
       ])
       setVendors(vendorList)
       setProducts(productList.filter((p) => p.is_active))
+      await loadPendingDeliveries()
       if (!vendorId && vendorList[0]) {
         setVendorId(vendorList[0].vendor_id)
       }
@@ -176,6 +193,24 @@ export function AdminVendorPanelPage() {
     }
   }
 
+  async function handleDeliver(deliveryId: string) {
+    if (!confirm('¿Confirmas que entregaste físicamente este producto al vendedor?')) return
+    setDeliveringId(deliveryId)
+    setError(null)
+    setSuccess(null)
+    try {
+      await deliverVendorPhysicalStock(deliveryId)
+      setSuccess('Entrega registrada. El producto se cargó al inventario físico del vendedor.')
+      await loadPendingDeliveries()
+      if (vendorId) await loadVendorData(vendorId)
+      setVendors(await fetchVendorsForAdmin())
+    } catch (err) {
+      setError(formatSupabaseError(err))
+    } finally {
+      setDeliveringId(null)
+    }
+  }
+
   async function handleCreditLimit(e: FormEvent) {
     e.preventDefault()
     if (!vendorId) return
@@ -212,9 +247,61 @@ export function AdminVendorPanelPage() {
       </div>
 
       <p className="muted">
-        Asigna inventario por vendedor (independiente de la tienda online), registra abonos y
-        consulta cartera.
+        Aprueba entregas físicas cuando un vendedor vende desde la tienda virtual, asigna inventario
+        adicional, registra abonos y consulta cartera.
       </p>
+
+      {pendingDeliveries.length > 0 && (
+        <>
+          <h2>Entregas físicas pendientes</h2>
+          <p className="muted small">
+            El vendedor ya vendió desde bodega/tienda virtual. Al marcar entregado, el producto pasa
+            a su inventario físico y se registra en su cartera.
+          </p>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Vendedor</th>
+                  <th>Producto</th>
+                  <th>Cant.</th>
+                  <th>Cliente venta</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {pendingDeliveries.map((d) => (
+                  <tr key={d.id}>
+                    <td>{new Date(d.created_at).toLocaleString('es-CO')}</td>
+                    <td>{d.vendor_name}</td>
+                    <td>
+                      {d.product_name}
+                      {(d.size_label || d.color_label) &&
+                        ` · ${variantOptionLabel({
+                          size_label: d.size_label,
+                          color_label: d.color_label,
+                        } as { size_label: string; color_label: string })}`}
+                    </td>
+                    <td>{d.quantity}</td>
+                    <td>{d.customer_name || '—'}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={deliveringId === d.id}
+                        onClick={() => handleDeliver(d.id)}
+                      >
+                        {deliveringId === d.id ? '…' : 'Marcar entregado'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       {error && <p className="error-text admin-alert">{error}</p>}
       {success && <p className="success-text admin-alert">{success}</p>}

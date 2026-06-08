@@ -25,6 +25,8 @@
 | **`migrations/20260610130000_round_cop_amounts.sql`** | Redondeo COP (mín. $50). |
 | **`migrations/20260611120000_customer_credit_accounting.sql`** | Clientes a crédito, ventas físicas admin, gastos, contabilidad. |
 | **`migrations/20260612120000_period_closures.sql`** | Cierres semanales (domingo) y mensuales; arrastre de cartera y ventas por vendedor. |
+| **`migrations/20260613120000_vendor_dual_stock_source.sql`** | (Opcional) Base stock_source tienda/físico. |
+| **`migrations/20260614120000_vendor_store_sale_deliveries.sql`** | Venta desde tienda → entrega física pendiente; admin aprueba y carga inventario vendedor. |
 | **`grant-admin.sql`** | Marca `is_admin = true` por correo (añade el de tu compañero). |
 | **`grant-vendor.sql`** | Marca `is_vendor = true` por correo (ventas físicas). |
 | **`fix-orders-admin.sql`** | Solo si faltan RPC/políticas de admin en una BD vieja (también en `schema.sql`). |

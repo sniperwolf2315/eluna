@@ -1757,6 +1757,32 @@ code {
   border-bottom: 1px solid var(--border);
 }
 
+.vendor-stock-breakdown {
+  margin: 0.5rem 0 0.75rem;
+  font-size: 0.9rem;
+}
+
+.vendor-stock-source-fieldset {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  margin: 0 0 1rem;
+}
+
+.vendor-stock-source-fieldset legend {
+  padding: 0 0.35rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.radio-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.35rem 0;
+  cursor: pointer;
+}
+
 .admin-filter-form .form-row {
   align-items: end;
 }

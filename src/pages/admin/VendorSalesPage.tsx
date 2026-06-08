@@ -6,6 +6,7 @@ import {
   cancelVendorSale,
   confirmVendorSale,
   fetchVendorSales,
+  stockSourceLabel,
   vendorSaleStatusLabel,
   type VendorSale,
 } from '@/lib/vendorSales'
@@ -52,7 +53,7 @@ export function VendorSalesPage() {
   async function handleCancel(id: string) {
     if (
       !confirm(
-        '¿Cancelar este apartado? Las unidades volverán al inventario de la tienda online.'
+        '¿Cancelar este apartado? Las unidades volverán al inventario de origen (tienda virtual o físico).'
       )
     ) {
       return
@@ -138,6 +139,9 @@ export function VendorSalesPage() {
                 <li key={item.id}>
                   <span>
                     {item.product_name} × {item.quantity}
+                    {item.stock_source && (
+                      <span className="muted small"> · {stockSourceLabel(item.stock_source)}</span>
+                    )}
                   </span>
                   <span className="muted small">
                     Vendedor {formatPrice(item.unit_price)}
