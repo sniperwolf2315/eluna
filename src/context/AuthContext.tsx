@@ -17,6 +17,8 @@ interface AuthContextValue {
   session: Session | null
   profile: Profile | null
   isAdmin: boolean
+  isVendor: boolean
+  isStaff: boolean
   loading: boolean
   signIn: (email: string, password: string) => Promise<void>
   signOut: () => Promise<void>
@@ -30,8 +32,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
 
   const loadProfile = useCallback(async (userId: string) => {
-    const data = await fetchProfile(userId)
-    setProfile(data as Profile | null)
+    try {
+      const data = await fetchProfile(userId)
+      setProfile(data as Profile | null)
+    } catch {
+      setProfile(null)
+    }
   }, [])
 
   useEffect(() => {
@@ -47,9 +53,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
       setSession(newSession)
       if (newSession?.user) {
-        loadProfile(newSession.user.id)
+        setLoading(true)
+        loadProfile(newSession.user.id).finally(() => setLoading(false))
       } else {
         setProfile(null)
+        setLoading(false)
       }
     })
 
@@ -67,18 +75,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile(null)
   }, [])
 
-  const value = useMemo(
-    () => ({
+  const value = useMemo(() => {
+    const isAdmin = profile?.is_admin ?? false
+    const isVendor = profile?.is_vendor ?? false
+    return {
       user: session?.user ?? null,
       session,
       profile,
-      isAdmin: profile?.is_admin ?? false,
+      isAdmin,
+      isVendor,
+      isStaff: isAdmin || isVendor,
       loading,
       signIn,
       signOut,
-    }),
-    [session, profile, loading, signIn, signOut]
-  )
+    }
+  }, [session, profile, loading, signIn, signOut])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

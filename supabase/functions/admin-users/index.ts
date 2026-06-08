@@ -11,6 +11,7 @@ type AdminUserRow = {
   full_name: string | null
   phone: string | null
   is_admin: boolean
+  is_vendor: boolean
   created_at: string
 }
 
@@ -24,7 +25,7 @@ async function listUsers(adminClient: AdminContext['adminClient']) {
   const ids = authData.users.map((u) => u.id)
   const { data: profiles, error: profileError } = await adminClient
     .from('profiles')
-    .select('id, full_name, phone, is_admin, created_at')
+    .select('id, full_name, phone, is_admin, is_vendor, created_at')
     .in('id', ids)
 
   if (profileError) throw profileError
@@ -40,6 +41,7 @@ async function listUsers(adminClient: AdminContext['adminClient']) {
         full_name: profile?.full_name ?? (u.user_metadata?.full_name as string | undefined) ?? null,
         phone: profile?.phone ?? null,
         is_admin: profile?.is_admin ?? false,
+        is_vendor: profile?.is_vendor ?? false,
         created_at: profile?.created_at ?? u.created_at,
       }
     })
@@ -72,6 +74,7 @@ serve(async (req) => {
       const password = String(body.password ?? '')
       const fullName = String(body.full_name ?? '').trim() || null
       const isAdmin = Boolean(body.is_admin)
+      const isVendor = Boolean(body.is_vendor)
 
       if (!email || !password) {
         return jsonResponse({ error: 'Correo y contraseña son obligatorios.' }, 400)
@@ -94,6 +97,7 @@ serve(async (req) => {
       const profileUpdate: Record<string, unknown> = {}
       if (fullName) profileUpdate.full_name = fullName
       if (isAdmin) profileUpdate.is_admin = true
+      if (isVendor) profileUpdate.is_vendor = true
 
       if (Object.keys(profileUpdate).length > 0) {
         const { error: profileError } = await adminClient
@@ -117,6 +121,7 @@ serve(async (req) => {
       const phone =
         body.phone !== undefined ? String(body.phone ?? '').trim() || null : undefined
       const isAdmin = body.is_admin !== undefined ? Boolean(body.is_admin) : undefined
+      const isVendor = body.is_vendor !== undefined ? Boolean(body.is_vendor) : undefined
       const password = body.password !== undefined ? String(body.password ?? '') : undefined
 
       if (password !== undefined && password.length > 0 && password.length < 8) {
@@ -136,6 +141,7 @@ serve(async (req) => {
       if (fullName !== undefined) profileUpdate.full_name = fullName
       if (phone !== undefined) profileUpdate.phone = phone
       if (isAdmin !== undefined) profileUpdate.is_admin = isAdmin
+      if (isVendor !== undefined) profileUpdate.is_vendor = isVendor
 
       if (Object.keys(profileUpdate).length > 0) {
         const { error } = await adminClient.from('profiles').update(profileUpdate).eq('id', userId)

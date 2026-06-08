@@ -44,6 +44,8 @@ export interface Product {
   slug: string
   description: string | null
   price: number
+  cost_price?: number | null
+  vendor_price?: number | null
   stock: number
   size_scheme: SizeScheme
   use_colors?: boolean
@@ -75,6 +77,7 @@ export interface Profile {
   full_name: string | null
   phone: string | null
   is_admin: boolean
+  is_vendor?: boolean
   created_at: string
 }
 

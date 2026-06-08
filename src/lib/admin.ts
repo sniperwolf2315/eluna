@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase'
-import { slugify } from '@/lib/format'
+import { normalizeCop, slugify } from '@/lib/format'
 import { DEFAULT_STORE_ORIGIN_CITY } from '@/lib/dispatch'
 import { getSizesForScheme, type SizeScheme } from '@/lib/sizes'
 import { MAX_PRODUCT_IMAGES } from '@/lib/products'
@@ -78,6 +78,8 @@ export interface ProductInput {
   name: string
   description: string
   price: number
+  costPrice?: number | null
+  vendorPrice?: number | null
   stock: number
   categoryId: string
   isActive: boolean
@@ -98,7 +100,15 @@ export async function createProduct(input: ProductInput): Promise<Product> {
       name: input.name,
       slug,
       description: input.description || null,
-      price: input.price,
+      price: normalizeCop(input.price),
+      cost_price:
+        input.costPrice != null && input.costPrice > 0
+          ? normalizeCop(input.costPrice)
+          : null,
+      vendor_price:
+        input.vendorPrice != null && input.vendorPrice > 0
+          ? normalizeCop(input.vendorPrice)
+          : null,
       stock:
         input.sizeScheme === 'none' && !input.useColors ? input.stock : 0,
       size_scheme: input.sizeScheme,
@@ -136,7 +146,19 @@ export async function updateProduct(
     payload.slug = slugify(input.name)
   }
   if (input.description !== undefined) payload.description = input.description
-  if (input.price !== undefined) payload.price = input.price
+  if (input.price !== undefined) payload.price = normalizeCop(input.price)
+  if (input.costPrice !== undefined) {
+    payload.cost_price =
+      input.costPrice != null && input.costPrice > 0
+        ? normalizeCop(input.costPrice)
+        : null
+  }
+  if (input.vendorPrice !== undefined) {
+    payload.vendor_price =
+      input.vendorPrice != null && input.vendorPrice > 0
+        ? normalizeCop(input.vendorPrice)
+        : null
+  }
   if (input.stock !== undefined) payload.stock = input.stock
   if (input.categoryId !== undefined) payload.category_id = input.categoryId
   if (input.isActive !== undefined) payload.is_active = input.isActive

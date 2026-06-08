@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ColorOptionsEditor } from '@/components/ColorOptionsEditor'
 import { ProductVariantEditor } from '@/components/ProductVariantEditor'
-import { formatPrice } from '@/lib/format'
+import { copAmountHint, formatPrice, MIN_COP, parseOptionalCop, parseRequiredCop } from '@/lib/format'
 import {
   createProduct,
   deleteProduct,
@@ -29,7 +29,9 @@ import type { Product } from '@/types/database'
 const emptyProduct = {
   name: '',
   description: '',
+  costPrice: '',
   price: '',
+  vendorPrice: '',
   stock: '0',
   categoryId: '',
   isActive: true,
@@ -150,7 +152,9 @@ export function AdminProductsPage() {
     setForm({
       name: p.name,
       description: p.description ?? '',
+      costPrice: p.cost_price != null ? String(p.cost_price) : '',
       price: String(p.price),
+      vendorPrice: p.vendor_price != null ? String(p.vendor_price) : '',
       stock: String(p.stock),
       categoryId: p.category_id ?? '',
       isActive: p.is_active,
@@ -256,9 +260,19 @@ export function AdminProductsPage() {
       setFormError('El nombre del producto es obligatorio.')
       return
     }
-    const price = Number(form.price)
-    if (!Number.isFinite(price) || price < 0) {
-      setFormError('Indica un precio válido.')
+    const price = parseRequiredCop(form.price)
+    if (price == null) {
+      setFormError(`El precio público debe ser al menos ${formatPrice(MIN_COP)} (pesos enteros).`)
+      return
+    }
+    const costPrice = form.costPrice.trim() ? parseOptionalCop(form.costPrice) : null
+    if (form.costPrice.trim() && costPrice == null) {
+      setFormError(`El precio de compra debe ser al menos ${formatPrice(MIN_COP)}.`)
+      return
+    }
+    const vendorPrice = form.vendorPrice.trim() ? parseOptionalCop(form.vendorPrice) : null
+    if (form.vendorPrice.trim() && vendorPrice == null) {
+      setFormError(`El precio mayorista debe ser al menos ${formatPrice(MIN_COP)}.`)
       return
     }
 
@@ -282,7 +296,9 @@ export function AdminProductsPage() {
       const input = {
         name: form.name,
         description: form.description,
-        price: Number(form.price),
+        costPrice,
+        price,
+        vendorPrice,
         stock: usesVariants ? 0 : Number(form.stock),
         categoryId,
         isActive: form.isActive,
@@ -429,17 +445,55 @@ export function AdminProductsPage() {
               onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
             />
           </label>
+          <fieldset className="pricing-fieldset">
+            <legend>Precios (COP)</legend>
+            <p className="muted small pricing-hint">
+              Ejemplo: compras a $10.000, vendes al público a $35.000 y entregas al vendedor a
+              $20.000 (mayorista). {copAmountHint()}
+            </p>
+            <div className="form-row">
+              <label>
+                Precio de compra
+                <input
+                  type="number"
+                  min={MIN_COP}
+                  step={1}
+                  placeholder="Ej. 10000"
+                  value={form.costPrice}
+                  onChange={(e) => setForm((f) => ({ ...f, costPrice: e.target.value }))}
+                />
+                <span className="field-hint">Tu costo (solo referencia admin)</span>
+              </label>
+              <label>
+                Precio público *
+                <input
+                  type="number"
+                  required
+                  min={MIN_COP}
+                  step={1}
+                  placeholder="Ej. 35000"
+                  value={form.price}
+                  onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
+                />
+                <span className="field-hint">Tienda online</span>
+              </label>
+              <label>
+                Precio mayorista (vendedor)
+                <input
+                  type="number"
+                  min={MIN_COP}
+                  step={1}
+                  placeholder="Ej. 20000"
+                  value={form.vendorPrice}
+                  onChange={(e) => setForm((f) => ({ ...f, vendorPrice: e.target.value }))}
+                />
+                <span className="field-hint">
+                  Entrega a vendedores y cartera al asignar inventario
+                </span>
+              </label>
+            </div>
+          </fieldset>
           <div className="form-row">
-            <label>
-              Precio (COP) *
-              <input
-                type="number"
-                required
-                min={0}
-                value={form.price}
-                onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
-              />
-            </label>
             {!usesVariants && (
               <label>
                 Stock *
@@ -650,7 +704,9 @@ export function AdminProductsPage() {
               <div className="admin-card-body">
                 <h3>{p.name}</h3>
                 <p className="muted small">
-                  {p.categories?.name ?? '—'} · {formatPrice(p.price)} · Inventario:{' '}
+                  {p.categories?.name ?? '—'} · Público {formatPrice(p.price)}
+                  {p.vendor_price != null ? ` · Mayorista ${formatPrice(p.vendor_price)}` : ''}
+                  {p.cost_price != null ? ` · Compra ${formatPrice(p.cost_price)}` : ''} · Inventario:{' '}
                   {formatProductInventory(p)}
                   {p.size_scheme && p.size_scheme !== 'none'
                     ? ` · ${formatSizeScheme(p.size_scheme)}`

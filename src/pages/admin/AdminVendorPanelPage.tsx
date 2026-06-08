@@ -1,0 +1,431 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { formatPrice, MIN_COP, parseOptionalCop } from '@/lib/format'
+import { formatSupabaseError } from '@/lib/supabaseError'
+import { fetchAdminProducts } from '@/lib/admin'
+import { productHasSizes } from '@/lib/products'
+import { variantOptionLabel } from '@/lib/variants'
+import {
+  assignVendorStock,
+  fetchVendorStock,
+  fetchVendorsForAdmin,
+  fetchVendorWallet,
+  ledgerTypeLabel,
+  recordVendorPayment,
+  updateVendorCreditLimit,
+  walletStatusLabel,
+  type VendorListItem,
+  type VendorStockLine,
+} from '@/lib/vendorWallet'
+import type { Product } from '@/types/database'
+
+function stockLabel(line: VendorStockLine): string {
+  if (line.size_label || line.color_label) {
+    return variantOptionLabel({
+      size_label: line.size_label,
+      color_label: line.color_label,
+    } as { size_label: string; color_label: string })
+  }
+  return 'Único'
+}
+
+export function AdminVendorPanelPage() {
+  const [vendors, setVendors] = useState<VendorListItem[]>([])
+  const [products, setProducts] = useState<Product[]>([])
+  const [vendorId, setVendorId] = useState('')
+  const [stock, setStock] = useState<VendorStockLine[]>([])
+  const [wallet, setWallet] = useState<Awaited<ReturnType<typeof fetchVendorWallet>> | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+
+  const [assignProductId, setAssignProductId] = useState('')
+  const [assignVariantId, setAssignVariantId] = useState('')
+  const [assignQty, setAssignQty] = useState('1')
+  const [assignNotes, setAssignNotes] = useState('')
+
+  const [paymentAmount, setPaymentAmount] = useState('')
+  const [paymentNotes, setPaymentNotes] = useState('')
+
+  const [creditLimit, setCreditLimit] = useState('')
+
+  const selectedProduct = products.find((p) => p.id === assignProductId)
+  const variantOptions = selectedProduct?.product_variants?.filter((v) => v.stock >= 0) ?? []
+
+  async function loadVendorsAndProducts() {
+    setLoading(true)
+    setError(null)
+    try {
+      const [vendorList, productList] = await Promise.all([
+        fetchVendorsForAdmin(),
+        fetchAdminProducts(),
+      ])
+      setVendors(vendorList)
+      setProducts(productList.filter((p) => p.is_active))
+      if (!vendorId && vendorList[0]) {
+        setVendorId(vendorList[0].vendor_id)
+      }
+    } catch (err) {
+      setError(formatSupabaseError(err))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function loadVendorData(id: string) {
+    if (!id) return
+    setError(null)
+    try {
+      const [stockLines, walletData] = await Promise.all([
+        fetchVendorStock(id),
+        fetchVendorWallet(id),
+      ])
+      setStock(stockLines)
+      setWallet(walletData)
+      setCreditLimit(
+        walletData.account.credit_limit != null
+          ? String(walletData.account.credit_limit)
+          : ''
+      )
+    } catch (err) {
+      setError(formatSupabaseError(err))
+      setStock([])
+      setWallet(null)
+    }
+  }
+
+  useEffect(() => {
+    loadVendorsAndProducts()
+  }, [])
+
+  useEffect(() => {
+    if (vendorId) loadVendorData(vendorId)
+  }, [vendorId])
+
+  useEffect(() => {
+    if (!selectedProduct) {
+      setAssignVariantId('')
+      return
+    }
+    if (productHasSizes(selectedProduct) && variantOptions.length > 0) {
+      setAssignVariantId(variantOptions[0].id)
+    } else {
+      setAssignVariantId('')
+    }
+  }, [assignProductId, selectedProduct?.id])
+
+  async function handleAssign(e: FormEvent) {
+    e.preventDefault()
+    if (!vendorId || !assignProductId) return
+    const qty = Number(assignQty)
+    if (!Number.isFinite(qty) || qty <= 0) {
+      setError('Cantidad inválida.')
+      return
+    }
+
+    setSubmitting(true)
+    setError(null)
+    setSuccess(null)
+    try {
+      await assignVendorStock({
+        vendorId,
+        productId: assignProductId,
+        variantId: assignVariantId || null,
+        quantity: qty,
+        notes: assignNotes,
+      })
+      setSuccess('Inventario asignado y deuda registrada en cartera.')
+      setAssignQty('1')
+      setAssignNotes('')
+      await loadVendorData(vendorId)
+      setVendors(await fetchVendorsForAdmin())
+    } catch (err) {
+      setError(formatSupabaseError(err))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handlePayment(e: FormEvent) {
+    e.preventDefault()
+    if (!vendorId) return
+    const amount = parseOptionalCop(paymentAmount)
+    if (amount == null) {
+      setError(`El abono debe ser al menos ${formatPrice(MIN_COP)} (pesos enteros).`)
+      return
+    }
+
+    setSubmitting(true)
+    setError(null)
+    setSuccess(null)
+    try {
+      await recordVendorPayment({
+        vendorId,
+        amount,
+        notes: paymentNotes,
+      })
+      setSuccess('Abono registrado.')
+      setPaymentAmount('')
+      setPaymentNotes('')
+      await loadVendorData(vendorId)
+      setVendors(await fetchVendorsForAdmin())
+    } catch (err) {
+      setError(formatSupabaseError(err))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleCreditLimit(e: FormEvent) {
+    e.preventDefault()
+    if (!vendorId) return
+
+    setSubmitting(true)
+    setError(null)
+    setSuccess(null)
+    try {
+      const limit = creditLimit.trim() ? parseOptionalCop(creditLimit) : null
+      if (creditLimit.trim() && limit == null) {
+        setError(`El límite de crédito debe ser al menos ${formatPrice(MIN_COP)}.`)
+        setSubmitting(false)
+        return
+      }
+      await updateVendorCreditLimit({
+        vendorId,
+        creditLimit: limit,
+      })
+      setSuccess('Límite de crédito actualizado.')
+      await loadVendorData(vendorId)
+    } catch (err) {
+      setError(formatSupabaseError(err))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const account = wallet?.account
+
+  return (
+    <div>
+      <div className="section-header">
+        <h1>Vendedores</h1>
+      </div>
+
+      <p className="muted">
+        Asigna inventario por vendedor (independiente de la tienda online), registra abonos y
+        consulta cartera.
+      </p>
+
+      {error && <p className="error-text admin-alert">{error}</p>}
+      {success && <p className="success-text admin-alert">{success}</p>}
+      {loading && <p className="muted">Cargando…</p>}
+
+      {!loading && vendors.length === 0 && (
+        <p className="muted">No hay vendedores. Créalos en Usuarios con rol Vendedor.</p>
+      )}
+
+      {vendors.length > 0 && (
+        <>
+          <label className="admin-vendor-picker">
+            Vendedor
+            <select value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
+              {vendors.map((v) => (
+                <option key={v.vendor_id} value={v.vendor_id}>
+                  {v.full_name || v.email} — {formatPrice(v.balance_owed)} pendiente
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {account && (
+            <div className="admin-card admin-wallet-summary">
+              <div>
+                <p className="muted small">Saldo pendiente</p>
+                <p className="admin-wallet-balance">{formatPrice(account.balance_owed)}</p>
+              </div>
+              <div>
+                <p className="muted small">Estado</p>
+                <span className="tag tag-info">{walletStatusLabel(account)}</span>
+              </div>
+              {account.credit_limit != null && (
+                <div>
+                  <p className="muted small">Límite crédito</p>
+                  <strong>{formatPrice(account.credit_limit)}</strong>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="admin-vendor-panels">
+            <form className="form admin-form admin-card" onSubmit={handleAssign}>
+              <h2>Asignar inventario</h2>
+              <p className="muted small">
+                Suma unidades al vendedor y registra deuda al precio vendedor del producto.
+              </p>
+
+              <label>
+                Producto
+                <select
+                  required
+                  value={assignProductId}
+                  onChange={(e) => setAssignProductId(e.target.value)}
+                >
+                  <option value="">Seleccionar…</option>
+                  {products.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {selectedProduct && productHasSizes(selectedProduct) && (
+                <label>
+                  Talla / color
+                  <select
+                    value={assignVariantId}
+                    onChange={(e) => setAssignVariantId(e.target.value)}
+                  >
+                    {(selectedProduct.product_variants ?? []).map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {variantOptionLabel(v)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              <label>
+                Cantidad
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={assignQty}
+                  onChange={(e) => setAssignQty(e.target.value)}
+                />
+              </label>
+
+              <label>
+                Notas
+                <input
+                  value={assignNotes}
+                  onChange={(e) => setAssignNotes(e.target.value)}
+                  placeholder="Ej. Entrega semana 24"
+                />
+              </label>
+
+              <button type="submit" className="btn btn-primary" disabled={submitting}>
+                Asignar al vendedor
+              </button>
+            </form>
+
+            <form className="form admin-form admin-card" onSubmit={handlePayment}>
+              <h2>Registrar abono</h2>
+              <label>
+                Monto (COP)
+                <input
+                  type="number"
+                  min={MIN_COP}
+                  step={1}
+                  required
+                  value={paymentAmount}
+                  onChange={(e) => setPaymentAmount(e.target.value)}
+                />
+              </label>
+              <label>
+                Notas
+                <input
+                  value={paymentNotes}
+                  onChange={(e) => setPaymentNotes(e.target.value)}
+                  placeholder="Ej. Consignación 8/jun"
+                />
+              </label>
+              <button type="submit" className="btn btn-primary" disabled={submitting}>
+                Registrar abono
+              </button>
+            </form>
+
+            <form className="form admin-form admin-card" onSubmit={handleCreditLimit}>
+              <h2>Límite de crédito</h2>
+              <label>
+                Tope (COP, vacío = sin límite)
+                <input
+                  type="number"
+                  min={MIN_COP}
+                  step={1}
+                  value={creditLimit}
+                  onChange={(e) => setCreditLimit(e.target.value)}
+                />
+              </label>
+              <button type="submit" className="btn btn-ghost" disabled={submitting}>
+                Guardar límite
+              </button>
+            </form>
+          </div>
+
+          <h2>Inventario asignado</h2>
+          {stock.length === 0 ? (
+            <p className="muted">Este vendedor no tiene stock asignado.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Producto</th>
+                    <th>Variante</th>
+                    <th>Cantidad</th>
+                    <th>Costo unit.</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stock.map((line) => (
+                    <tr key={line.id}>
+                      <td>{line.product_name}</td>
+                      <td>{stockLabel(line)}</td>
+                      <td>{line.quantity}</td>
+                      <td>{formatPrice(line.unit_cost)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <h2>Historial de cartera</h2>
+          {!wallet || wallet.ledger.length === 0 ? (
+            <p className="muted">Sin movimientos.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Tipo</th>
+                    <th>Descripción</th>
+                    <th>Monto</th>
+                    <th>Saldo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {wallet.ledger.map((entry) => (
+                    <tr key={entry.id}>
+                      <td>{new Date(entry.created_at).toLocaleString('es-CO')}</td>
+                      <td>{ledgerTypeLabel(entry.entry_type)}</td>
+                      <td>{entry.description ?? '—'}</td>
+                      <td>
+                        {entry.amount < 0 ? '−' : '+'}
+                        {formatPrice(Math.abs(entry.amount))}
+                      </td>
+                      <td>{formatPrice(entry.balance_after)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}

@@ -8,7 +8,7 @@ import { useAuth } from '@/context/AuthContext'
 
 import { ShippingLocationSelect } from '@/components/ShippingLocationSelect'
 
-import { formatPrice } from '@/lib/format'
+import { formatPrice, normalizeCop, roundCopUp } from '@/lib/format'
 
 import { validateCartAgainstCatalog } from '@/lib/cartValidation'
 import { isWompiConfigured } from '@/lib/payments'
@@ -177,7 +177,7 @@ export function CheckoutPage() {
 
 
 
-  const total = subtotal + shipping.cost
+  const total = normalizeCop(subtotal + roundCopUp(shipping.cost))
 
 
 

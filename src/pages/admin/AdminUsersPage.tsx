@@ -14,6 +14,7 @@ const emptyForm = {
   password: '',
   full_name: '',
   is_admin: false,
+  is_vendor: false,
 }
 
 export function AdminUsersPage() {
@@ -67,6 +68,7 @@ export function AdminUsersPage() {
       password: '',
       full_name: u.full_name ?? '',
       is_admin: u.is_admin,
+      is_vendor: u.is_vendor,
     })
     setNewPassword('')
     setFormError(null)
@@ -83,6 +85,7 @@ export function AdminUsersPage() {
           userId: editingId,
           full_name: form.full_name,
           is_admin: form.is_admin,
+          is_vendor: form.is_vendor,
           password: newPassword || undefined,
         })
         setUsers(updated)
@@ -92,6 +95,7 @@ export function AdminUsersPage() {
           password: form.password,
           full_name: form.full_name,
           is_admin: form.is_admin,
+          is_vendor: form.is_vendor,
         })
         setUsers(updated)
       }
@@ -132,6 +136,20 @@ export function AdminUsersPage() {
     }
   }
 
+  async function toggleVendor(u: AdminUser) {
+    setFormError(null)
+    try {
+      setUsers(
+        await updateAdminUser({
+          userId: u.id,
+          is_vendor: !u.is_vendor,
+        })
+      )
+    } catch (err) {
+      setFormError(formatSupabaseError(err))
+    }
+  }
+
   return (
     <div>
       <div className="section-header">
@@ -146,7 +164,8 @@ export function AdminUsersPage() {
       </div>
 
       <p className="muted">
-        Crea cuentas para el equipo, asigna rol de administrador y restablece contraseñas.
+        Crea cuentas para el equipo, asigna rol de administrador o vendedor y restablece
+        contraseñas.
       </p>
 
       {formError && <p className="error-text admin-alert">{formError}</p>}
@@ -214,7 +233,16 @@ export function AdminUsersPage() {
               disabled={editingId === currentUser?.id}
               onChange={(e) => setForm((f) => ({ ...f, is_admin: e.target.checked }))}
             />
-            Administrador (acceso al panel)
+            Administrador (panel completo)
+          </label>
+
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={form.is_vendor}
+              onChange={(e) => setForm((f) => ({ ...f, is_vendor: e.target.checked }))}
+            />
+            Vendedor (inventario y apartados físicos)
           </label>
 
           <div className="form-actions">
@@ -244,9 +272,9 @@ export function AdminUsersPage() {
                   {u.full_name && <p className="muted small">{u.email}</p>}
                 </div>
                 <div className="admin-user-badges">
-                  {u.is_admin ? (
-                    <span className="tag tag-info">Admin</span>
-                  ) : (
+                  {u.is_admin && <span className="tag tag-info">Admin</span>}
+                  {u.is_vendor && <span className="tag tag-warn">Vendedor</span>}
+                  {!u.is_admin && !u.is_vendor && (
                     <span className="tag tag-muted">Cliente</span>
                   )}
                   {u.id === currentUser?.id && <span className="tag tag-ok">Tú</span>}
@@ -266,6 +294,13 @@ export function AdminUsersPage() {
                   onClick={() => toggleAdmin(u)}
                 >
                   {u.is_admin ? 'Quitar admin' : 'Hacer admin'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => toggleVendor(u)}
+                >
+                  {u.is_vendor ? 'Quitar vendedor' : 'Hacer vendedor'}
                 </button>
                 <button
                   type="button"

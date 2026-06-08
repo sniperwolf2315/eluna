@@ -1,0 +1,522 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { formatPrice, MIN_COP, parseOptionalCop } from '@/lib/format'
+import { formatSupabaseError } from '@/lib/supabaseError'
+import { fetchAdminProducts } from '@/lib/admin'
+import { productHasSizes } from '@/lib/products'
+import { variantOptionLabel } from '@/lib/variants'
+import {
+  cancelVendorSale,
+  confirmVendorSale,
+  fetchVendorSales,
+  vendorSaleStatusLabel,
+  type VendorSale,
+} from '@/lib/vendorSales'
+import {
+  createRetailSale,
+  fetchRetailSales,
+  retailPaymentLabel,
+  retailSaleStatusLabel,
+  type RetailPaymentMode,
+  type RetailSale,
+  type RetailSaleLine,
+} from '@/lib/retailSales'
+import { fetchStoreCustomers, recordCustomerPayment, type StoreCustomer } from '@/lib/storeCustomers'
+import type { Product, ProductVariant } from '@/types/database'
+
+type Tab = 'venta' | 'clientes' | 'historial' | 'vendedores'
+
+const emptyLine = { productId: '', variantId: '', quantity: '1' }
+
+export function AdminPhysicalSalesPage() {
+  const [tab, setTab] = useState<Tab>('venta')
+  const [products, setProducts] = useState<Product[]>([])
+  const [customers, setCustomers] = useState<StoreCustomer[]>([])
+  const [retailSales, setRetailSales] = useState<RetailSale[]>([])
+  const [vendorSales, setVendorSales] = useState<VendorSale[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [actingId, setActingId] = useState<string | null>(null)
+
+  const [customerId, setCustomerId] = useState('')
+  const [customerName, setCustomerName] = useState('')
+  const [customerPhone, setCustomerPhone] = useState('')
+  const [paymentMode, setPaymentMode] = useState<RetailPaymentMode>('contado')
+  const [saleNotes, setSaleNotes] = useState('')
+  const [lines, setLines] = useState([{ ...emptyLine }])
+
+  const [payCustomerId, setPayCustomerId] = useState('')
+  const [payAmount, setPayAmount] = useState('')
+  const [payNotes, setPayNotes] = useState('')
+  const [paySaleId, setPaySaleId] = useState('')
+
+  async function load() {
+    setLoading(true)
+    setError(null)
+    try {
+      const [prods, custs, retail, vendor] = await Promise.all([
+        fetchAdminProducts(),
+        fetchStoreCustomers(),
+        fetchRetailSales(),
+        fetchVendorSales(),
+      ])
+      setProducts(prods.filter((p) => p.is_active))
+      setCustomers(custs)
+      setRetailSales(retail)
+      setVendorSales(vendor)
+      if (!customerId && custs[0]) setCustomerId(custs[0].id)
+      if (!payCustomerId && custs[0]) setPayCustomerId(custs[0].id)
+    } catch (err) {
+      setError(formatSupabaseError(err))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    load()
+  }, [])
+
+  function productById(id: string) {
+    return products.find((p) => p.id === id)
+  }
+
+  function variantsInStock(product: Product): ProductVariant[] {
+    return [...(product.product_variants ?? [])]
+      .filter((v) => v.stock > 0)
+      .sort((a, b) => a.sort_order - b.sort_order)
+  }
+
+  function buildSaleLines(): RetailSaleLine[] | null {
+    const built: RetailSaleLine[] = []
+    for (const line of lines) {
+      const product = productById(line.productId)
+      if (!product) continue
+      const qty = Number(line.quantity)
+      if (!Number.isFinite(qty) || qty <= 0) return null
+
+      let variant: ProductVariant | null = null
+      if (productHasSizes(product)) {
+        variant = variantsInStock(product).find((v) => v.id === line.variantId) ?? null
+        if (!variant) return null
+        if (qty > variant.stock) return null
+      } else if (qty > product.stock) {
+        return null
+      }
+
+      built.push({
+        productId: product.id,
+        variantId: variant?.id ?? null,
+        sizeLabel: variant?.size_label ?? null,
+        colorLabel: variant?.color_label ?? null,
+        productName: product.name,
+        unitPrice: Number(product.price),
+        quantity: qty,
+      })
+    }
+    return built.length > 0 ? built : null
+  }
+
+  async function handleRetailSale(e: FormEvent) {
+    e.preventDefault()
+    const saleLines = buildSaleLines()
+    if (!saleLines) {
+      setError('Revisa productos, variantes y cantidades.')
+      return
+    }
+    if (!customerId && !customerName.trim()) {
+      setError('Indica el cliente (existente o nombre nuevo).')
+      return
+    }
+
+    setSubmitting(true)
+    setError(null)
+    setSuccess(null)
+    try {
+      await createRetailSale({
+        customerId: customerId || null,
+        customerName: customerName.trim() || customers.find((c) => c.id === customerId)?.name || '',
+        customerPhone: customerPhone,
+        paymentMode,
+        notes: saleNotes,
+        lines: saleLines,
+      })
+      setSuccess(
+        paymentMode === 'credito'
+          ? 'Venta a crédito registrada. Se descontó inventario y se sumó a la cartera del cliente.'
+          : 'Venta de contado registrada.'
+      )
+      setLines([{ ...emptyLine }])
+      setSaleNotes('')
+      await load()
+      setTab('historial')
+    } catch (err) {
+      setError(formatSupabaseError(err))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleCustomerPayment(e: FormEvent) {
+    e.preventDefault()
+    if (!payCustomerId) return
+    const amount = parseOptionalCop(payAmount)
+    if (amount == null) {
+      setError(`El abono debe ser al menos ${formatPrice(MIN_COP)}.`)
+      return
+    }
+    setSubmitting(true)
+    setError(null)
+    setSuccess(null)
+    try {
+      await recordCustomerPayment({
+        customerId: payCustomerId,
+        amount,
+        notes: payNotes,
+        retailSaleId: paySaleId || undefined,
+      })
+      setSuccess('Abono registrado.')
+      setPayAmount('')
+      setPayNotes('')
+      setPaySaleId('')
+      await load()
+    } catch (err) {
+      setError(formatSupabaseError(err))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleConfirmVendor(id: string) {
+    if (!confirm('¿Confirmar venta del vendedor?')) return
+    setActingId(id)
+    try {
+      await confirmVendorSale(id)
+      await load()
+    } catch (err) {
+      setError(formatSupabaseError(err))
+    } finally {
+      setActingId(null)
+    }
+  }
+
+  async function handleCancelVendor(id: string) {
+    if (!confirm('¿Cancelar apartado del vendedor?')) return
+    setActingId(id)
+    try {
+      await cancelVendorSale(id)
+      await load()
+    } catch (err) {
+      setError(formatSupabaseError(err))
+    } finally {
+      setActingId(null)
+    }
+  }
+
+  const creditSales = retailSales.filter((s) => s.payment_mode === 'credito' && s.status === 'activa')
+
+  return (
+    <div>
+      <div className="section-header">
+        <h1>Ventas físicas</h1>
+      </div>
+      <p className="muted">
+        Registra ventas de tienda, crédito a clientes, abonos y apartados de vendedores.
+      </p>
+
+      <div className="admin-tabs">
+        {(
+          [
+            ['venta', 'Nueva venta'],
+            ['clientes', 'Clientes y abonos'],
+            ['historial', 'Historial tienda'],
+            ['vendedores', 'Apartados vendedores'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            className={`btn btn-ghost ${tab === id ? 'admin-tab-active' : ''}`}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {error && <p className="error-text admin-alert">{error}</p>}
+      {success && <p className="success-text admin-alert">{success}</p>}
+      {loading && <p className="muted">Cargando…</p>}
+
+      {tab === 'venta' && !loading && (
+        <form className="form admin-form admin-form-wide" onSubmit={handleRetailSale}>
+          <h2>Registrar venta (inventario tienda online)</h2>
+
+          <div className="form-row">
+            <label>
+              Cliente existente
+              <select value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
+                <option value="">— Nuevo cliente —</option>
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} {c.balance_owed > 0 ? `(${formatPrice(c.balance_owed)} debe)` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Nombre cliente
+              <input value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
+            </label>
+            <label>
+              Teléfono
+              <input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} />
+            </label>
+          </div>
+
+          <div className="form-row">
+            <label>
+              Forma de pago
+              <select
+                value={paymentMode}
+                onChange={(e) => setPaymentMode(e.target.value as RetailPaymentMode)}
+              >
+                <option value="contado">Contado</option>
+                <option value="credito">Crédito (cartera cliente)</option>
+              </select>
+            </label>
+            <label>
+              Notas
+              <input value={saleNotes} onChange={(e) => setSaleNotes(e.target.value)} />
+            </label>
+          </div>
+
+          <h3>Productos</h3>
+          {lines.map((line, idx) => {
+            const product = productById(line.productId)
+            const variants = product ? variantsInStock(product) : []
+            return (
+              <div key={idx} className="form-row admin-sale-line">
+                <label>
+                  Producto
+                  <select
+                    required
+                    value={line.productId}
+                    onChange={(e) => {
+                      const pid = e.target.value
+                      const p = productById(pid)
+                      const v = p && productHasSizes(p) ? variantsInStock(p)[0]?.id ?? '' : ''
+                      setLines((rows) =>
+                        rows.map((r, i) =>
+                          i === idx ? { ...r, productId: pid, variantId: v } : r
+                        )
+                      )
+                    }}
+                  >
+                    <option value="">Seleccionar…</option>
+                    {products.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} — {formatPrice(p.price)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {product && productHasSizes(product) && (
+                  <label>
+                    Variante
+                    <select
+                      required
+                      value={line.variantId}
+                      onChange={(e) =>
+                        setLines((rows) =>
+                          rows.map((r, i) =>
+                            i === idx ? { ...r, variantId: e.target.value } : r
+                          )
+                        )
+                      }
+                    >
+                      {variants.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {variantOptionLabel(v)} ({v.stock} uds.)
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label>
+                  Cant.
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={line.quantity}
+                    onChange={(e) =>
+                      setLines((rows) =>
+                        rows.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r))
+                      )
+                    }
+                  />
+                </label>
+              </div>
+            )
+          })}
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setLines((rows) => [...rows, { ...emptyLine }])}
+          >
+            + Otro producto
+          </button>
+
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            {submitting ? 'Guardando…' : 'Registrar venta'}
+          </button>
+        </form>
+      )}
+
+      {tab === 'clientes' && !loading && (
+        <div className="admin-vendor-panels">
+          <div className="admin-card">
+            <h2>Clientes con cartera</h2>
+            {customers.length === 0 ? (
+              <p className="muted">Sin clientes. Se crean al registrar la primera venta a crédito.</p>
+            ) : (
+              <ul className="admin-customer-list">
+                {customers.map((c) => (
+                  <li key={c.id}>
+                    <strong>{c.name}</strong>
+                    {c.phone && <span className="muted small"> · {c.phone}</span>}
+                    <span className={`tag ${c.balance_owed > 0 ? 'tag-warn' : 'tag-ok'}`}>
+                      {c.balance_owed > 0 ? formatPrice(c.balance_owed) : 'Al día'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <form className="form admin-form admin-card" onSubmit={handleCustomerPayment}>
+            <h2>Registrar abono</h2>
+            <label>
+              Cliente
+              <select
+                required
+                value={payCustomerId}
+                onChange={(e) => setPayCustomerId(e.target.value)}
+              >
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} — debe {formatPrice(c.balance_owed)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Venta a crédito (opcional)
+              <select value={paySaleId} onChange={(e) => setPaySaleId(e.target.value)}>
+                <option value="">Abono general a cartera</option>
+                {creditSales.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.customer_full_name || s.customer_name} — {formatPrice(s.total - s.amount_paid)}{' '}
+                    pendiente
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Monto
+              <input
+                type="number"
+                min={MIN_COP}
+                step={1}
+                required
+                value={payAmount}
+                onChange={(e) => setPayAmount(e.target.value)}
+              />
+            </label>
+            <label>
+              Notas
+              <input value={payNotes} onChange={(e) => setPayNotes(e.target.value)} />
+            </label>
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              Registrar abono
+            </button>
+          </form>
+        </div>
+      )}
+
+      {tab === 'historial' && !loading && (
+        <div className="admin-order-list">
+          {retailSales.length === 0 && <p className="muted">Sin ventas registradas.</p>}
+          {retailSales.map((sale) => (
+            <article key={sale.id} className="admin-card admin-order-card">
+              <div className="admin-order-head">
+                <div>
+                  <strong>{sale.customer_full_name || sale.customer_name || 'Cliente'}</strong>
+                  <p className="muted small">
+                    {new Date(sale.created_at).toLocaleString('es-CO')} ·{' '}
+                    {retailPaymentLabel(sale.payment_mode)}
+                  </p>
+                </div>
+                <span className="tag tag-info">{retailSaleStatusLabel(sale.status)}</span>
+              </div>
+              <ul className="admin-order-items">
+                {sale.items.map((item) => (
+                  <li key={item.id}>
+                    {item.product_name} × {item.quantity} — {formatPrice(item.line_total)}
+                  </li>
+                ))}
+              </ul>
+              <p>
+                Total {formatPrice(sale.total)}
+                {sale.payment_mode === 'credito' && (
+                  <> · Pagado {formatPrice(sale.amount_paid)} · Pendiente {formatPrice(sale.total - sale.amount_paid)}</>
+                )}
+              </p>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {tab === 'vendedores' && !loading && (
+        <div className="admin-order-list">
+          {vendorSales.map((sale) => (
+            <article key={sale.id} className="admin-card admin-order-card">
+              <div className="admin-order-head">
+                <div>
+                  <strong>{sale.customer_name || 'Apartado vendedor'}</strong>
+                  <p className="muted small">
+                    {sale.vendor_name} · {new Date(sale.created_at).toLocaleString('es-CO')}
+                  </p>
+                </div>
+                <span className="tag tag-warn">{vendorSaleStatusLabel(sale.status)}</span>
+              </div>
+              <p>Total vendedor: {formatPrice(sale.total)}</p>
+              {sale.status === 'apartado' && (
+                <div className="admin-card-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={actingId === sale.id}
+                    onClick={() => handleConfirmVendor(sale.id)}
+                  >
+                    Confirmar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    disabled={actingId === sale.id}
+                    onClick={() => handleCancelVendor(sale.id)}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

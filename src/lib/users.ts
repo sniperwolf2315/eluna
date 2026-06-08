@@ -6,6 +6,7 @@ export interface AdminUser {
   full_name: string | null
   phone: string | null
   is_admin: boolean
+  is_vendor: boolean
   created_at: string
 }
 
@@ -38,6 +39,7 @@ export interface CreateAdminUserInput {
   password: string
   full_name?: string
   is_admin?: boolean
+  is_vendor?: boolean
 }
 
 export async function createAdminUser(input: CreateAdminUserInput): Promise<AdminUser[]> {
@@ -47,6 +49,7 @@ export async function createAdminUser(input: CreateAdminUserInput): Promise<Admi
     password: input.password,
     full_name: input.full_name ?? '',
     is_admin: input.is_admin ?? false,
+    is_vendor: input.is_vendor ?? false,
   })
   return users ?? []
 }
@@ -56,6 +59,7 @@ export interface UpdateAdminUserInput {
   full_name?: string
   phone?: string
   is_admin?: boolean
+  is_vendor?: boolean
   password?: string
 }
 
@@ -66,6 +70,7 @@ export async function updateAdminUser(input: UpdateAdminUserInput): Promise<Admi
     full_name: input.full_name,
     phone: input.phone,
     is_admin: input.is_admin,
+    is_vendor: input.is_vendor,
     password: input.password,
   })
   return users ?? []

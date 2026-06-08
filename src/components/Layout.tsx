@@ -7,7 +7,7 @@ import { isSupabaseConfigured } from '@/lib/supabase'
 
 export function Layout() {
   const { itemCount } = useCart()
-  const { isAdmin, signOut } = useAuth()
+  const { isAdmin, isVendor, isStaff, signOut } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
 
   function closeMenu() {
@@ -37,10 +37,13 @@ export function Layout() {
             Carrito
             {itemCount > 0 && <span className="badge">{itemCount}</span>}
           </Link>
-          {isAdmin ? (
+          {isStaff ? (
             <>
-              <Link to="/admin" onClick={closeMenu}>
-                Admin
+              <Link
+                to={isAdmin ? '/admin' : '/admin/inventario'}
+                onClick={closeMenu}
+              >
+                {isVendor && !isAdmin ? 'Vendedor' : 'Admin'}
               </Link>
               <button
                 type="button"

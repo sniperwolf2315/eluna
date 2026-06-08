@@ -1,0 +1,94 @@
+import { supabase } from '@/lib/supabase'
+import { formatLineItemName } from '@/lib/variants'
+import { roundCopUp } from '@/lib/format'
+
+export type RetailPaymentMode = 'contado' | 'credito'
+export type RetailSaleStatus = 'activa' | 'pagada' | 'cancelada'
+
+export interface RetailSaleItem {
+  id: string
+  product_name: string
+  quantity: number
+  unit_price: number
+  line_total: number
+}
+
+export interface RetailSale {
+  id: string
+  customer_id: string | null
+  customer_name: string | null
+  customer_phone: string | null
+  customer_full_name: string | null
+  payment_mode: RetailPaymentMode
+  status: RetailSaleStatus
+  subtotal: number
+  total: number
+  amount_paid: number
+  notes: string | null
+  created_at: string
+  items: RetailSaleItem[]
+}
+
+export interface RetailSaleLine {
+  productId: string
+  variantId: string | null
+  sizeLabel: string | null
+  colorLabel: string | null
+  productName: string
+  unitPrice: number
+  quantity: number
+}
+
+export function retailPaymentLabel(mode: RetailPaymentMode): string {
+  return mode === 'contado' ? 'Contado' : 'Crédito'
+}
+
+export function retailSaleStatusLabel(status: RetailSaleStatus): string {
+  switch (status) {
+    case 'activa':
+      return 'Crédito activo'
+    case 'pagada':
+      return 'Pagada'
+    case 'cancelada':
+      return 'Cancelada'
+  }
+}
+
+export async function fetchRetailSales(): Promise<RetailSale[]> {
+  const { data, error } = await supabase.rpc('get_retail_sales_admin')
+  if (error) throw error
+  return (data ?? []) as RetailSale[]
+}
+
+export async function createRetailSale(input: {
+  customerId?: string | null
+  customerName: string
+  customerPhone: string
+  paymentMode: RetailPaymentMode
+  notes: string
+  lines: RetailSaleLine[]
+}): Promise<string> {
+  const saleId = crypto.randomUUID()
+  const pItems = input.lines.map((line) => ({
+    product_id: line.productId,
+    variant_id: line.variantId ?? '',
+    size_label: line.sizeLabel ?? '',
+    color_label: line.colorLabel ?? '',
+    product_name: formatLineItemName(line.productName, line.sizeLabel, line.colorLabel),
+    unit_price: roundCopUp(line.unitPrice),
+    quantity: line.quantity,
+  }))
+
+  const { error } = await supabase.rpc('create_retail_sale', {
+    p_sale_id: saleId,
+    p_customer_id: input.customerId ?? null,
+    p_customer_name: input.customerName,
+    p_customer_phone: input.customerPhone,
+    p_payment_mode: input.paymentMode,
+    p_notes: input.notes,
+    p_items: pItems,
+  })
+
+  if (error) throw error
+  return saleId
+}

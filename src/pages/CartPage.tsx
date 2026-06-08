@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useCart } from '@/context/CartContext'
-import { formatPrice } from '@/lib/format'
+import { formatPrice, lineTotalCop } from '@/lib/format'
 
 export function CartPage() {
   const { items, subtotal, updateQuantity, removeItem, clearCart, cartNotice, clearCartNotice } =
@@ -70,7 +70,7 @@ export function CartPage() {
               </button>
             </div>
             <p className="cart-item-total">
-              {formatPrice(item.price * item.quantity)}
+              {formatPrice(lineTotalCop(item.price, item.quantity))}
             </p>
           </li>
         ))}

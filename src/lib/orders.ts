@@ -1,3 +1,4 @@
+import { lineTotalCop, normalizeCop, roundCopUp } from '@/lib/format'
 import { supabase } from '@/lib/supabase'
 import { formatLineItemName } from '@/lib/variants'
 import type { ShippingEstimate } from '@/lib/shipping'
@@ -23,20 +24,23 @@ export async function createOrder(
   userId: string | null,
   shipping: ShippingEstimate
 ): Promise<string> {
-  const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0)
-  const total = subtotal + shipping.cost
+  const pItems = items.map((item) => {
+    const unitPrice = roundCopUp(item.price)
+    const lineTotal = lineTotalCop(item.price, item.quantity)
+    return {
+      product_id: item.productId,
+      variant_id: item.variantId ?? '',
+      size_label: item.sizeLabel ?? '',
+      color_label: item.colorLabel ?? '',
+      product_name: formatLineItemName(item.name, item.sizeLabel, item.colorLabel),
+      unit_price: unitPrice,
+      quantity: item.quantity,
+      line_total: lineTotal,
+    }
+  })
+  const subtotal = pItems.reduce((sum, i) => sum + i.line_total, 0)
+  const total = normalizeCop(subtotal + roundCopUp(shipping.cost))
   const orderId = crypto.randomUUID()
-
-  const pItems = items.map((item) => ({
-    product_id: item.productId,
-    variant_id: item.variantId ?? '',
-    size_label: item.sizeLabel ?? '',
-    color_label: item.colorLabel ?? '',
-    product_name: formatLineItemName(item.name, item.sizeLabel, item.colorLabel),
-    unit_price: item.price,
-    quantity: item.quantity,
-    line_total: item.price * item.quantity,
-  }))
 
   const { error: rpcError } = await supabase.rpc('create_order_with_stock', {
     p_order_id: orderId,
@@ -82,16 +86,16 @@ export async function createOrder(
 
   if (orderError) throw orderError
 
-  const orderItems = items.map((item) => ({
+  const orderItems = pItems.map((item) => ({
     order_id: orderId,
-    product_id: item.productId,
-    variant_id: item.variantId || null,
-    size_label: item.sizeLabel,
-    color_label: item.colorLabel,
-    product_name: formatLineItemName(item.name, item.sizeLabel, item.colorLabel),
-    unit_price: item.price,
+    product_id: item.product_id,
+    variant_id: item.variant_id || null,
+    size_label: item.size_label,
+    color_label: item.color_label,
+    product_name: item.product_name,
+    unit_price: item.unit_price,
     quantity: item.quantity,
-    line_total: item.price * item.quantity,
+    line_total: item.line_total,
   }))
 
   const { error: itemsError } = await supabase.from('order_items').insert(orderItems)

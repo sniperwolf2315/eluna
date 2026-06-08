@@ -19,7 +19,14 @@
 | **`migrations/20260527120000_product_variant_colors.sql`** | Colores + talla/color únicos; **aplicada** en PROD y DEV. En `schema.sql`. |
 | **`migrations/20260527140000_catalog_colors.sql`** | Tabla `catalog_colors` (rojo, negro, azul, vinotinto, rosa, blanco) + filtro catálogo. |
 | **`migrations/20260527180000_admin_rls_access.sql`** | Admins leen todos los perfiles y colores del catálogo. |
+| **`migrations/20260608190000_vendor_sales.sql`** | Rol vendedor, apartados físicos, `vendor_price`, ventas con confirmación admin. |
+| **`migrations/20260609120000_vendor_stock_wallet.sql`** | Inventario por vendedor, cartera, abonos (separado de stock online). |
+| **`migrations/20260610120000_product_cost_price.sql`** | `cost_price` (compra), `vendor_price` (mayorista vendedor). |
+| **`migrations/20260610130000_round_cop_amounts.sql`** | Redondeo COP (mín. $50). |
+| **`migrations/20260611120000_customer_credit_accounting.sql`** | Clientes a crédito, ventas físicas admin, gastos, contabilidad. |
+| **`migrations/20260612120000_period_closures.sql`** | Cierres semanales (domingo) y mensuales; arrastre de cartera y ventas por vendedor. |
 | **`grant-admin.sql`** | Marca `is_admin = true` por correo (añade el de tu compañero). |
+| **`grant-vendor.sql`** | Marca `is_vendor = true` por correo (ventas físicas). |
 | **`fix-orders-admin.sql`** | Solo si faltan RPC/políticas de admin en una BD vieja (también en `schema.sql`). |
 
 **Edge Functions:** ver **`functions/README.md`** (Wompi, envíos). Config: `config.toml`.
