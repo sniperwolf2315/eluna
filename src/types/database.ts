@@ -10,6 +10,8 @@ export interface Category {
   name: string
   slug: string
   description: string | null
+  parent_id: string | null
+  sort_order: number
   created_at: string
 }
 
@@ -44,6 +46,7 @@ export interface Product {
   slug: string
   description: string | null
   price: number
+  sale_price?: number | null
   cost_price?: number | null
   vendor_price?: number | null
   stock: number

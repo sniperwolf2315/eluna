@@ -1,7 +1,24 @@
+import { fetchCategories, getCategoryTreeIds, findCategoryBySlug } from '@/lib/categories'
 import { supabase } from '@/lib/supabase'
+import { isProductOnSale } from '@/lib/pricing'
 import { productUsesColors, variantOptionLabel } from '@/lib/variants'
 import type { ProductSort } from '@/types/catalog'
 import type { Product, ProductImage } from '@/types/database'
+
+/** Slug virtual para filtrar productos en oferta (no es categoría en BD). */
+export const OFFERS_CATEGORY_SLUG = 'ofertas'
+
+/** Slug virtual: productos agregados en los últimos N días. */
+export const NOVELTIES_CATEGORY_SLUG = 'novedades'
+
+/** Días máximos en la sección Novedades. */
+export const NOVELTIES_MAX_DAYS = 10
+
+function noveltySinceIso(maxDays: number): string {
+  const since = new Date()
+  since.setDate(since.getDate() - maxDays)
+  return since.toISOString()
+}
 
 export const MAX_PRODUCT_IMAGES = 5
 
@@ -53,7 +70,7 @@ export function formatProductInventory(product: Product): string {
 }
 
 async function runProductQuery(
-  categoryId: string | null,
+  categoryIds: string[] | null,
   sort: ProductSort
 ): Promise<Product[]> {
   const build = (select: string) => {
@@ -61,7 +78,10 @@ async function runProductQuery(
     if (sort === 'precio-asc') q = q.order('price', { ascending: true })
     else if (sort === 'precio-desc') q = q.order('price', { ascending: false })
     else q = q.order('created_at', { ascending: false })
-    if (categoryId) q = q.eq('category_id', categoryId)
+    if (categoryIds?.length === 1) q = q.eq('category_id', categoryIds[0])
+    else if (categoryIds && categoryIds.length > 1) {
+      q = q.in('category_id', categoryIds)
+    }
     return q
   }
 
@@ -73,25 +93,102 @@ async function runProductQuery(
   return (fallback ?? []) as unknown as Product[]
 }
 
+function sortProducts(products: Product[], sort: ProductSort): Product[] {
+  const list = [...products]
+  if (sort === 'precio-asc') {
+    list.sort((a, b) => a.price - b.price)
+  } else if (sort === 'precio-desc') {
+    list.sort((a, b) => b.price - a.price)
+  } else {
+    list.sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    )
+  }
+  return list
+}
+
+export async function fetchNewProducts(
+  maxDays: number = NOVELTIES_MAX_DAYS,
+  sort: ProductSort = 'recientes'
+): Promise<Product[]> {
+  const since = noveltySinceIso(maxDays)
+
+  const build = (select: string) =>
+    supabase
+      .from('products')
+      .select(select)
+      .eq('is_active', true)
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+
+  const { data, error } = await build(productSelectWithVariants)
+
+  let rows: Product[]
+  if (!error) {
+    rows = (data ?? []) as unknown as Product[]
+  } else {
+    const { data: fallback, error: fallbackError } = await build(productSelectBase)
+    if (fallbackError) throw fallbackError
+    rows = (fallback ?? []) as unknown as Product[]
+  }
+
+  const withStock = rows.filter((p) => getAvailableStock(p) > 0)
+  return sort === 'recientes'
+    ? withStock
+    : sortProducts(withStock, sort)
+}
+
+export async function fetchProductsOnSale(
+  sort: ProductSort = 'recientes'
+): Promise<Product[]> {
+  const { data, error } = await supabase
+    .from('products')
+    .select(productSelectWithVariants)
+    .eq('is_active', true)
+    .not('sale_price', 'is', null)
+
+  let rows: Product[]
+  if (!error) {
+    rows = (data ?? []) as unknown as Product[]
+  } else {
+    const { data: fallback, error: fallbackError } = await supabase
+      .from('products')
+      .select(productSelectBase)
+      .eq('is_active', true)
+      .not('sale_price', 'is', null)
+    if (fallbackError) throw fallbackError
+    rows = (fallback ?? []) as unknown as Product[]
+  }
+
+  return sortProducts(
+    rows.filter((p) => isProductOnSale(p) && getAvailableStock(p) > 0),
+    sort
+  )
+}
+
 export async function fetchActiveProducts(
   categorySlug?: string | null,
   sort: ProductSort = 'recientes'
 ): Promise<Product[]> {
-  let categoryId: string | null = null
-
-  if (categorySlug) {
-    const { data: cat, error: catError } = await supabase
-      .from('categories')
-      .select('id')
-      .eq('slug', categorySlug)
-      .maybeSingle()
-
-    if (catError) throw catError
-    if (!cat) return []
-    categoryId = cat.id
+  if (categorySlug === OFFERS_CATEGORY_SLUG) {
+    return fetchProductsOnSale(sort)
   }
 
-  return runProductQuery(categoryId, sort)
+  if (categorySlug === NOVELTIES_CATEGORY_SLUG) {
+    return fetchNewProducts(NOVELTIES_MAX_DAYS, sort)
+  }
+
+  let categoryIds: string[] | null = null
+
+  if (categorySlug) {
+    const allCategories = await fetchCategories()
+    const cat = findCategoryBySlug(allCategories, categorySlug)
+    if (!cat) return []
+    categoryIds = getCategoryTreeIds(cat.id, allCategories)
+  }
+
+  return runProductQuery(categoryIds, sort)
 }
 
 export async function fetchProductBySlug(slug: string): Promise<Product | null> {

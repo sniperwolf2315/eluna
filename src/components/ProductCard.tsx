@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { formatPrice } from '@/lib/format'
+import { ProductPrice } from '@/components/ProductPrice'
 import { uniqueInStockColorSlugs } from '@/lib/catalogColors'
 import { getAvailableStock, getPrimaryImage, productHasSizes } from '@/lib/products'
 import { ColorFlowerBySlug } from '@/components/ColorFlower'
@@ -34,7 +34,7 @@ export function ProductCard({ product, catalogColors = [] }: ProductCardProps) {
         <Link to={`/productos/${product.slug}`}>
           <h3>{product.name}</h3>
         </Link>
-        <p className="product-card-price">{formatPrice(product.price)}</p>
+        <ProductPrice product={product} className="product-card-price" />
         {showColorFlowers && (
           <p className="product-card-colors" aria-label="Colores disponibles">
             {colorSlugs.map((slug) => (

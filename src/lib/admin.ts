@@ -78,6 +78,7 @@ export interface ProductInput {
   name: string
   description: string
   price: number
+  salePrice?: number | null
   costPrice?: number | null
   vendorPrice?: number | null
   stock: number
@@ -101,6 +102,10 @@ export async function createProduct(input: ProductInput): Promise<Product> {
       slug,
       description: input.description || null,
       price: normalizeCop(input.price),
+      sale_price:
+        input.salePrice != null && input.salePrice > 0
+          ? normalizeCop(input.salePrice)
+          : null,
       cost_price:
         input.costPrice != null && input.costPrice > 0
           ? normalizeCop(input.costPrice)
@@ -147,6 +152,12 @@ export async function updateProduct(
   }
   if (input.description !== undefined) payload.description = input.description
   if (input.price !== undefined) payload.price = normalizeCop(input.price)
+  if (input.salePrice !== undefined) {
+    payload.sale_price =
+      input.salePrice != null && input.salePrice > 0
+        ? normalizeCop(input.salePrice)
+        : null
+  }
   if (input.costPrice !== undefined) {
     payload.cost_price =
       input.costPrice != null && input.costPrice > 0
@@ -198,14 +209,26 @@ export async function updateProduct(
   const { error } = await supabase.from('products').update(payload).eq('id', id)
   if (error) throw error
 
+  const variantOptions =
+    input.useColors !== undefined
+      ? { useColors: input.useColors, colorOptions: input.colorOptions }
+      : undefined
+
   if (input.sizeScheme !== undefined && input.sizeScheme !== 'none' && input.variants) {
-    await saveProductVariants(id, input.sizeScheme, input.variants)
+    await saveProductVariants(id, input.sizeScheme, input.variants, variantOptions)
   } else if (input.sizeScheme === 'none') {
     await supabase.from('product_variants').delete().eq('product_id', id)
   } else if (input.variants && input.variants.length > 0) {
-    const { data: p } = await supabase.from('products').select('size_scheme').eq('id', id).single()
+    const { data: p } = await supabase
+      .from('products')
+      .select('size_scheme, use_colors, color_options')
+      .eq('id', id)
+      .single()
     if (p?.size_scheme && p.size_scheme !== 'none') {
-      await saveProductVariants(id, p.size_scheme as SizeScheme, input.variants)
+      await saveProductVariants(id, p.size_scheme as SizeScheme, input.variants, {
+        useColors: Boolean(p.use_colors),
+        colorOptions: (p.color_options as string[] | null) ?? [],
+      })
     }
   }
 }
@@ -235,41 +258,65 @@ export async function saveProductVariants(
   variants: VariantInput[],
   options?: { useColors?: boolean; colorOptions?: string[] }
 ): Promise<void> {
-  const { error: delError } = await supabase
+  const { data: existing, error: fetchError } = await supabase
     .from('product_variants')
-    .delete()
+    .select('id, size_label, color_label')
     .eq('product_id', productId)
 
-  if (delError) throw delError
+  if (fetchError) throw fetchError
+
+  const existingByKey = new Map(
+    (existing ?? []).map((row) => [
+      variantKey(row.size_label ?? '', row.color_label ?? ''),
+      row.id,
+    ])
+  )
 
   const useColors = Boolean(options?.useColors)
   const colorOptions = options?.colorOptions ?? []
   const sizeOrder = [...getSizesForScheme(scheme)]
+  const enabled = variants.filter((v) => v.enabled)
+  const desiredKeys = new Set<string>()
 
-  const rows = variants
-    .filter((v) => v.enabled)
-    .map((v) => {
-      const sizeIdx = sizeOrder.indexOf(v.sizeLabel)
-      const colorIdx = colorOptions.indexOf(v.colorLabel)
-      const sort =
-        useColors && scheme !== 'none'
-          ? sizeIdx * 100 + Math.max(0, colorIdx)
-          : useColors
-            ? Math.max(0, colorIdx)
-            : Math.max(0, sizeIdx)
-      return {
+  for (const v of enabled) {
+    const key = variantKey(v.sizeLabel, v.colorLabel)
+    desiredKeys.add(key)
+    const sizeIdx = sizeOrder.indexOf(v.sizeLabel)
+    const colorIdx = colorOptions.indexOf(v.colorLabel)
+    const sortOrder =
+      useColors && scheme !== 'none'
+        ? sizeIdx * 100 + Math.max(0, colorIdx)
+        : useColors
+          ? Math.max(0, colorIdx)
+          : Math.max(0, sizeIdx)
+
+    const existingId = existingByKey.get(key)
+    if (existingId) {
+      const { error } = await supabase
+        .from('product_variants')
+        .update({ stock: v.stock, sort_order: sortOrder })
+        .eq('id', existingId)
+      if (error) throw error
+    } else {
+      const { error } = await supabase.from('product_variants').insert({
         product_id: productId,
         size_label: v.sizeLabel,
         color_label: v.colorLabel,
         stock: v.stock,
-        sort_order: sort,
-      }
-    })
+        sort_order: sortOrder,
+      })
+      if (error) throw error
+    }
+  }
 
-  if (rows.length === 0) return
+  const toRemove = (existing ?? []).filter(
+    (row) => !desiredKeys.has(variantKey(row.size_label ?? '', row.color_label ?? ''))
+  )
 
-  const { error } = await supabase.from('product_variants').insert(rows)
-  if (error) throw error
+  for (const row of toRemove) {
+    const { error } = await supabase.from('product_variants').delete().eq('id', row.id)
+    if (error) throw error
+  }
 }
 
 export function buildVariantGrid(
@@ -486,6 +533,7 @@ export async function fetchCategories(): Promise<Category[]> {
   const { data, error } = await supabase
     .from('categories')
     .select('*')
+    .order('sort_order', { ascending: true })
     .order('name')
 
   if (error) throw error
@@ -495,6 +543,8 @@ export async function fetchCategories(): Promise<Category[]> {
 export interface CategoryInput {
   name: string
   description: string
+  parentId?: string | null
+  sortOrder?: number
 }
 
 export async function createCategory(input: CategoryInput): Promise<Category> {
@@ -505,6 +555,8 @@ export async function createCategory(input: CategoryInput): Promise<Category> {
       name: input.name,
       slug,
       description: input.description || null,
+      parent_id: input.parentId || null,
+      sort_order: input.sortOrder ?? 0,
     })
     .select('*')
     .single()
@@ -523,6 +575,8 @@ export async function updateCategory(
     payload.slug = slugify(input.name)
   }
   if (input.description !== undefined) payload.description = input.description
+  if (input.parentId !== undefined) payload.parent_id = input.parentId || null
+  if (input.sortOrder !== undefined) payload.sort_order = input.sortOrder
 
   const { error } = await supabase.from('categories').update(payload).eq('id', id)
   if (error) throw error
