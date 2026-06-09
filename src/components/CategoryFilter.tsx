@@ -1,4 +1,5 @@
 import { Link, useSearchParams } from 'react-router-dom'
+import { OFFERS_CATEGORY_SLUG } from '@/lib/products'
 import type { Category } from '@/types/database'
 
 interface CategoryFilterProps {
@@ -27,6 +28,15 @@ export function CategoryFilter({ categories, basePath = '/productos' }: Category
         onClick={() => setCategory(null)}
       >
         Todas
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={active === OFFERS_CATEGORY_SLUG}
+        className={`filter-chip filter-chip-offer ${active === OFFERS_CATEGORY_SLUG ? 'active' : ''}`}
+        onClick={() => setCategory(OFFERS_CATEGORY_SLUG)}
+      >
+        Ofertas
       </button>
       {categories.map((cat) => (
         <button

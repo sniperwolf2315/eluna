@@ -1,7 +1,11 @@
 import { supabase } from '@/lib/supabase'
+import { isProductOnSale } from '@/lib/pricing'
 import { productUsesColors, variantOptionLabel } from '@/lib/variants'
 import type { ProductSort } from '@/types/catalog'
 import type { Product, ProductImage } from '@/types/database'
+
+/** Slug virtual para filtrar productos en oferta (no es categoría en BD). */
+export const OFFERS_CATEGORY_SLUG = 'ofertas'
 
 export const MAX_PRODUCT_IMAGES = 5
 
@@ -73,10 +77,57 @@ async function runProductQuery(
   return (fallback ?? []) as unknown as Product[]
 }
 
+function sortProducts(products: Product[], sort: ProductSort): Product[] {
+  const list = [...products]
+  if (sort === 'precio-asc') {
+    list.sort((a, b) => a.price - b.price)
+  } else if (sort === 'precio-desc') {
+    list.sort((a, b) => b.price - a.price)
+  } else {
+    list.sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    )
+  }
+  return list
+}
+
+export async function fetchProductsOnSale(
+  sort: ProductSort = 'recientes'
+): Promise<Product[]> {
+  const { data, error } = await supabase
+    .from('products')
+    .select(productSelectWithVariants)
+    .eq('is_active', true)
+    .not('sale_price', 'is', null)
+
+  let rows: Product[]
+  if (!error) {
+    rows = (data ?? []) as unknown as Product[]
+  } else {
+    const { data: fallback, error: fallbackError } = await supabase
+      .from('products')
+      .select(productSelectBase)
+      .eq('is_active', true)
+      .not('sale_price', 'is', null)
+    if (fallbackError) throw fallbackError
+    rows = (fallback ?? []) as unknown as Product[]
+  }
+
+  return sortProducts(
+    rows.filter((p) => isProductOnSale(p) && getAvailableStock(p) > 0),
+    sort
+  )
+}
+
 export async function fetchActiveProducts(
   categorySlug?: string | null,
   sort: ProductSort = 'recientes'
 ): Promise<Product[]> {
+  if (categorySlug === OFFERS_CATEGORY_SLUG) {
+    return fetchProductsOnSale(sort)
+  }
+
   let categoryId: string | null = null
 
   if (categorySlug) {

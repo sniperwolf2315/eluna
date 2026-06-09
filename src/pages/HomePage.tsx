@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { fetchCategories } from '@/lib/categories'
+import { OFFERS_CATEGORY_SLUG } from '@/lib/products'
 import { ProductCatalog } from '@/components/ProductCatalog'
 import type { Category } from '@/types/database'
 
@@ -25,6 +26,12 @@ export function HomePage() {
         <section className="section">
           <h2>Categorías</h2>
           <div className="category-filter">
+            <Link
+              to={`/productos?categoria=${OFFERS_CATEGORY_SLUG}`}
+              className="filter-chip filter-chip-offer"
+            >
+              Ofertas
+            </Link>
             {categories.map((cat) => (
               <Link
                 key={cat.id}
@@ -37,6 +44,23 @@ export function HomePage() {
           </div>
         </section>
       )}
+
+      <section className="section section-offers">
+        <div className="section-header-inline">
+          <h2>Ofertas</h2>
+          <Link to={`/productos?categoria=${OFFERS_CATEGORY_SLUG}`} className="small">
+            Ver todas →
+          </Link>
+        </div>
+        <ProductCatalog
+          title="Ofertas"
+          limit={8}
+          showFilters={false}
+          showTitle={false}
+          onSaleOnly
+          hideWhenEmpty
+        />
+      </section>
 
       <section className="section">
         <ProductCatalog title="Destacados" limit={8} showFilters={false} />

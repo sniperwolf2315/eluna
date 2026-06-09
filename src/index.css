@@ -1287,6 +1287,29 @@ code {
   color: white;
 }
 
+.filter-chip-offer:not(.active) {
+  border-color: #e8a317;
+  color: #9a6b00;
+  background: #fff8e6;
+}
+
+.filter-chip-offer.active {
+  background: #e8a317;
+  border-color: #e8a317;
+}
+
+.section-header-inline {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.section-header-inline h2 {
+  margin: 0;
+}
+
 .filter-clear {
   margin-left: 0.25rem;
 }

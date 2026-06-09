@@ -4,7 +4,7 @@ import { CatalogToolbar } from '@/components/CatalogToolbar'
 import { ProductCard } from '@/components/ProductCard'
 import { fetchCatalogColors, filterProductsByColor, findCatalogColor } from '@/lib/catalogColors'
 import { fetchCategories } from '@/lib/categories'
-import { fetchActiveProducts } from '@/lib/products'
+import { fetchActiveProducts, OFFERS_CATEGORY_SLUG } from '@/lib/products'
 import type { CatalogColor } from '@/types/catalogColor'
 import { parseProductSort } from '@/types/catalog'
 import type { Category, Product } from '@/types/database'
@@ -13,15 +13,24 @@ interface ProductCatalogProps {
   title?: string
   limit?: number
   showFilters?: boolean
+  /** Solo productos con precio de oferta activo */
+  onSaleOnly?: boolean
+  /** No renderizar nada si no hay productos (útil en inicio) */
+  hideWhenEmpty?: boolean
+  /** Mostrar título del bloque (desactivar si el padre ya tiene encabezado) */
+  showTitle?: boolean
 }
 
 export function ProductCatalog({
   title = 'Catálogo',
   limit,
   showFilters = true,
+  onSaleOnly = false,
+  hideWhenEmpty = false,
+  showTitle = true,
 }: ProductCatalogProps) {
   const [params] = useSearchParams()
-  const categorySlug = params.get('categoria')
+  const categorySlug = onSaleOnly ? OFFERS_CATEGORY_SLUG : params.get('categoria')
   const colorSlug = params.get('color')
   const sort = parseProductSort(params.get('orden'))
   const [categories, setCategories] = useState<Category[]>([])
@@ -53,13 +62,24 @@ export function ProductCatalog({
   )
 
   const activeCategory = categories.find((c) => c.slug === categorySlug)
+  const isOffersView = categorySlug === OFFERS_CATEGORY_SLUG
+
+  if (hideWhenEmpty && !loading && !error && products.length === 0) {
+    return null
+  }
 
   return (
     <div className="catalog">
+      {showTitle && (
       <div className="catalog-header">
-        <h1>{title}</h1>
-        {(activeCategory || activeColor) && (
+        <h1>{isOffersView && title === 'Catálogo' ? 'Ofertas' : title}</h1>
+        {(activeCategory || activeColor || isOffersView) && (
           <p className="muted">
+            {isOffersView && !activeCategory && (
+              <>
+                Categoría: <strong>Ofertas</strong>
+              </>
+            )}
             {activeCategory && (
               <>
                 Categoría: <strong>{activeCategory.name}</strong>
@@ -74,6 +94,7 @@ export function ProductCatalog({
           </p>
         )}
       </div>
+      )}
 
       {showFilters && (
         <CatalogToolbar
@@ -87,9 +108,11 @@ export function ProductCatalog({
       {error && <p className="error-text">{error}</p>}
       {!loading && !error && products.length === 0 && (
         <p className="muted">
-          {categorySlug
-            ? 'No hay productos en esta categoría.'
-            : 'No hay productos disponibles por ahora.'}
+          {isOffersView
+            ? 'No hay productos en oferta por ahora.'
+            : categorySlug
+              ? 'No hay productos en esta categoría.'
+              : 'No hay productos disponibles por ahora.'}
         </p>
       )}
       {!loading && !error && products.length > 0 && visibleProducts.length === 0 && (
