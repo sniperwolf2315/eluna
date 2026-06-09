@@ -6,7 +6,14 @@ import {
   updateCategory,
 } from '@/lib/admin'
 import { buildCategoryTree, getChildren } from '@/lib/categories'
+import { formatSupabaseError } from '@/lib/supabaseError'
 import type { Category } from '@/types/database'
+
+function nextSortOrder(categories: Category[], parentId: string | null): number {
+  const siblings = categories.filter((c) => (c.parent_id ?? null) === parentId)
+  if (!siblings.length) return 0
+  return Math.max(...siblings.map((c) => c.sort_order ?? 0)) + 1
+}
 
 export function AdminCategoriesPage() {
   const [categories, setCategories] = useState<Category[]>([])
@@ -14,66 +21,98 @@ export function AdminCategoriesPage() {
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
   const [parentId, setParentId] = useState('')
-  const [sortOrder, setSortOrder] = useState(0)
+  const [parentLabel, setParentLabel] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+  const [openParentIds, setOpenParentIds] = useState<Set<string>>(() => new Set())
 
   const { roots } = useMemo(() => buildCategoryTree(categories), [categories])
 
-  function load() {
-    fetchCategories()
-      .then(setCategories)
-      .finally(() => setLoading(false))
+  function setParentListOpen(parentId: string, open: boolean) {
+    setOpenParentIds((prev) => {
+      const next = new Set(prev)
+      if (open) next.add(parentId)
+      else next.delete(parentId)
+      return next
+    })
+  }
+
+  async function reload() {
+    const data = await fetchCategories()
+    setCategories(data)
   }
 
   useEffect(() => {
-    load()
+    reload()
+      .catch(() => setFormError('No se pudieron cargar las categorías.'))
+      .finally(() => setLoading(false))
   }, [])
 
   function resetForm() {
     setEditingId(null)
     setName('')
-    setDescription('')
     setParentId('')
-    setSortOrder(0)
+    setParentLabel(null)
+    setFormError(null)
     setShowForm(false)
+  }
+
+  function startCreatePrincipal() {
+    resetForm()
+    setShowForm(true)
   }
 
   function startEdit(cat: Category) {
     setEditingId(cat.id)
     setName(cat.name)
-    setDescription(cat.description ?? '')
     setParentId(cat.parent_id ?? '')
-    setSortOrder(cat.sort_order ?? 0)
+    setParentLabel(null)
+    setFormError(null)
     setShowForm(true)
   }
 
   function startSubcategory(parent: Category) {
-    resetForm()
+    setEditingId(null)
+    setName('')
     setParentId(parent.id)
+    setParentLabel(parent.name)
+    setFormError(null)
     setShowForm(true)
+    setParentListOpen(parent.id, true)
   }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    const trimmed = name.trim()
+    if (!trimmed) {
+      setFormError('Escribe un nombre para la categoría.')
+      return
+    }
+
+    setFormError(null)
     setSubmitting(true)
     try {
-      const payload = {
-        name,
-        description,
-        parentId: parentId || null,
-        sortOrder,
-      }
+      const resolvedParentId = parentId || null
+
       if (editingId) {
-        await updateCategory(editingId, payload)
+        await updateCategory(editingId, {
+          name: trimmed,
+          parentId: resolvedParentId,
+        })
       } else {
-        await createCategory(payload)
+        await createCategory({
+          name: trimmed,
+          parentId: resolvedParentId,
+          sortOrder: nextSortOrder(categories, resolvedParentId),
+        })
       }
+
+      await reload()
+      if (resolvedParentId) setParentListOpen(resolvedParentId, true)
       resetForm()
-      load()
-    } catch {
-      alert('Error al guardar categoría. ¿El nombre ya existe?')
+    } catch (err) {
+      setFormError(formatSupabaseError(err))
     } finally {
       setSubmitting(false)
     }
@@ -88,35 +127,34 @@ export function AdminCategoriesPage() {
     if (!confirm(msg)) return
     try {
       await deleteCategory(id)
-      setCategories((c) => c.filter((x) => x.id !== id))
-      load()
-    } catch {
-      alert('No se pudo eliminar. Puede tener productos asociados.')
+      await reload()
+    } catch (err) {
+      setFormError(formatSupabaseError(err))
     }
   }
 
-  function renderCategoryCard(cat: Category, depth = 0) {
+  function renderRootCategory(cat: Category) {
     const children = getChildren(categories, cat.id)
+    const subLabel =
+      children.length === 1
+        ? '1 subcategoría'
+        : `${children.length} subcategorías`
+
     return (
-      <div key={cat.id} className={depth > 0 ? 'admin-category-child' : undefined}>
-        <article className="admin-card" style={depth > 0 ? { marginLeft: `${depth * 1.25}rem` } : undefined}>
-          <h3>
-            {depth > 0 && <span className="muted small">↳ </span>}
-            {cat.name}
-          </h3>
-          <p className="muted small">/{cat.slug}</p>
-          {cat.description && <p>{cat.description}</p>}
-          <p className="muted small">Orden: {cat.sort_order}</p>
+      <article key={cat.id} className="admin-card admin-category-card">
+        <div className="admin-category-card-main">
+          <div>
+            <h3>{cat.name}</h3>
+            <p className="muted small">/{cat.slug}</p>
+          </div>
           <div className="admin-card-actions">
-            {depth === 0 && (
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => startSubcategory(cat)}
-              >
-                + Subcategoría
-              </button>
-            )}
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => startSubcategory(cat)}
+            >
+              + Subcategoría
+            </button>
             <button type="button" className="btn btn-ghost" onClick={() => startEdit(cat)}>
               Editar
             </button>
@@ -124,13 +162,56 @@ export function AdminCategoriesPage() {
               Eliminar
             </button>
           </div>
-        </article>
-        {children.map((child) => renderCategoryCard(child, depth + 1))}
-      </div>
+        </div>
+
+        {children.length > 0 && (
+          <details
+            className="admin-category-sublist"
+            open={openParentIds.has(cat.id)}
+            onToggle={(e) => setParentListOpen(cat.id, e.currentTarget.open)}
+          >
+            <summary>{subLabel}</summary>
+            <ul className="admin-category-sublist-items">
+              {children.map((child) => (
+                <li key={child.id} className="admin-category-subitem">
+                  <div className="admin-category-subitem-info">
+                    <span className="admin-category-subitem-name">{child.name}</span>
+                    <span className="muted small">/{child.slug}</span>
+                  </div>
+                  <div className="admin-card-actions">
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => startEdit(child)}
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => handleDelete(child.id)}
+                    >
+                      Eliminar
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </article>
     )
   }
 
   const parentOptions = roots.filter((r) => r.id !== editingId)
+  const isSubcategoryForm = Boolean(parentLabel)
+  const formTitle = editingId
+    ? 'Editar categoría'
+    : isSubcategoryForm
+      ? `Nueva subcategoría de «${parentLabel}»`
+      : parentId
+        ? 'Nueva subcategoría'
+        : 'Nueva categoría principal'
 
   return (
     <div>
@@ -141,10 +222,7 @@ export function AdminCategoriesPage() {
           className="btn btn-primary"
           onClick={() => {
             if (showForm && !editingId) resetForm()
-            else {
-              resetForm()
-              setShowForm(true)
-            }
+            else startCreatePrincipal()
           }}
         >
           {showForm && !editingId ? 'Cancelar' : '+ Categoría principal'}
@@ -152,54 +230,47 @@ export function AdminCategoriesPage() {
       </div>
 
       <p className="muted small">
-        Crea categorías principales y subcategorías. En la tienda, al elegir una principal se
-        despliegan sus subcategorías.
+        Usa <strong>+ Categoría principal</strong> para una categoría de primer nivel. Para
+        subcategorías, pulsa <strong>+ Subcategoría</strong> en la categoría padre. Las
+        subcategorías se muestran en una lista desplegable para no saturar la pantalla.
       </p>
 
       {showForm && (
-        <form className="form admin-form" onSubmit={handleSubmit}>
-          <h2>
-            {editingId
-              ? 'Editar categoría'
-              : parentId
-                ? 'Nueva subcategoría'
-                : 'Nueva categoría principal'}
-          </h2>
+        <form className="form admin-form" onSubmit={handleSubmit} noValidate>
+          <h2>{formTitle}</h2>
           <label>
             Nombre *
-            <input required value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            Categoría principal
-            <select
-              value={parentId}
-              onChange={(e) => setParentId(e.target.value)}
-            >
-              <option value="">— Principal (sin padre) —</option>
-              {parentOptions.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Orden de visualización
             <input
-              type="number"
-              min={0}
-              value={sortOrder}
-              onChange={(e) => setSortOrder(Number(e.target.value) || 0)}
+              required
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Ej. Pijamas"
             />
           </label>
-          <label>
-            Descripción
-            <textarea
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </label>
+
+          {!isSubcategoryForm && (
+            <label>
+              Categoría principal
+              <select
+                value={parentId}
+                onChange={(e) => setParentId(e.target.value)}
+              >
+                <option value="">— Principal (sin padre) —</option>
+                {parentOptions.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+              <span className="muted small">
+                Déjalo sin marcar para categoría principal; elige una para crear subcategoría.
+              </span>
+            </label>
+          )}
+
+          {formError && <p className="error-text">{formError}</p>}
+
           <div className="form-actions">
             <button type="submit" className="btn btn-primary" disabled={submitting}>
               {submitting ? 'Guardando…' : editingId ? 'Actualizar' : 'Crear'}
@@ -214,7 +285,7 @@ export function AdminCategoriesPage() {
       {loading && <p className="muted">Cargando…</p>}
 
       <div className="admin-cards">
-        {roots.map((cat) => renderCategoryCard(cat))}
+        {roots.map((cat) => renderRootCategory(cat))}
       </div>
     </div>
   )

@@ -30,6 +30,8 @@
 | **`migrations/20260615120000_inventory_movements.sql`** | Panel inventario unificado, transferencias tienda↔vendedor y historial de movimientos. |
 | **`migrations/20260616120000_product_sale_price.sql`** | `sale_price` para precio de oferta en productos. |
 | **`migrations/20260617120000_fix_vendor_stock_variant_delete.sql`** | Evita duplicados en `vendor_stock` al editar variantes de producto. |
+| **`migrations/20260618120000_category_parent.sql`** | Jerarquía categorías (`parent_id`, `sort_order`). **Aplicada** PROD y DEV. |
+| **`migrations/20260619120000_product_novelty_at.sql`** | `novelty_at` Novedades (10 días tras crear/editar admin). **Aplicada** PROD y DEV. |
 | **`grant-admin.sql`** | Marca `is_admin = true` por correo (añade el de tu compañero). |
 | **`grant-vendor.sql`** | Marca `is_vendor = true` por correo (ventas físicas). |
 | **`fix-orders-admin.sql`** | Solo si faltan RPC/políticas de admin en una BD vieja (también en `schema.sql`). |
@@ -40,9 +42,10 @@
 
 ```bash
 npx supabase link --project-ref TU_REF
-npx supabase db query -f supabase/migrations/20260526120000_order_inventory.sql --linked
-npx supabase db query -f supabase/create-product-images-bucket.sql --linked
+npx supabase db query --linked --file supabase/migrations/20260526120000_order_inventory.sql
 ```
+
+Checklist completo: **[docs/DEPLOY_Y_MIGRACIONES.md](../docs/DEPLOY_Y_MIGRACIONES.md)**.
 
 | Proyecto | Ref |
 |----------|-----|

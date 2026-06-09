@@ -59,6 +59,7 @@ export interface Product {
   is_active: boolean
   created_at: string
   updated_at: string
+  novelty_at?: string
   product_images?: ProductImage[]
   product_variants?: ProductVariant[]
   categories?: Category | null

@@ -69,7 +69,8 @@ export function HomePage() {
           </Link>
         </div>
         <p className="muted small section-novelties-hint">
-          Productos agregados en los últimos 10 días, del más nuevo al más antiguo.
+          Productos creados o actualizados en los últimos 10 días, del más reciente al
+          más antiguo.
         </p>
         <ProductCatalog
           title="Novedades"

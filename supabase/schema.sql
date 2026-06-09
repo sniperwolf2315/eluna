@@ -98,7 +98,8 @@ create table public.products (
   supplier_id uuid references public.suppliers(id) on delete set null,
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  novelty_at timestamptz not null default now()
 );
 
 -- Variantes por talla
