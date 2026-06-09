@@ -132,12 +132,12 @@ Ver [ENTORNOS.md](./ENTORNOS.md) y [supabase/functions/README.md](../supabase/fu
 
 | Fecha | Rama / commit | Notas |
 |-------|---------------|-------|
-| 2026-05-26 | `main` ← `dev` | Navbar Dafiti-style: carrusel categorías, ordenar compacto, sin filtro color, scroll lateral |
+| 2026-05-26 | `main` `5b9e132` ← `dev` `ab59f75` | Navbar Dafiti-style: carrusel categorías, ordenar compacto, sin filtro color, scroll lateral |
 | 2026-05-26 | `main` ← `dev` | Hero, WhatsApp, categorías, fondo lunar, admin categorías, `novelty_at` |
 
 ## Sesión 2026-05-26 — cierre del día
 
-**Desplegado:** frontend DEV (`dev`) y PROD (`main` → Cloudflare). **Sin migraciones SQL** nuevas.
+**Desplegado:** frontend DEV (`dev` `ab59f75`) y PROD (`main` `5b9e132` → Cloudflare). **Sin migraciones SQL** nuevas.
 
 **Incluye:**
 
