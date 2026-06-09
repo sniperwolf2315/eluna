@@ -14,7 +14,7 @@ interface CatalogToolbarProps {
 export function CatalogToolbar({
   categories,
   catalogColors = [],
-  showCategoryFilter = true,
+  showCategoryFilter = false,
   showColorFilter = true,
 }: CatalogToolbarProps) {
   return (
