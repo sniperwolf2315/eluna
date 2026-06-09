@@ -1,18 +1,8 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CategoryTreeNav } from '@/components/CategoryTreeNav'
-import { fetchCategories } from '@/lib/categories'
 import { NOVELTIES_CATEGORY_SLUG, OFFERS_CATEGORY_SLUG } from '@/lib/products'
 import { ProductCatalog } from '@/components/ProductCatalog'
-import type { Category } from '@/types/database'
 
 export function HomePage() {
-  const [categories, setCategories] = useState<Category[]>([])
-
-  useEffect(() => {
-    fetchCategories().then(setCategories).catch(() => {})
-  }, [])
-
   return (
     <div className="page">
       <section
@@ -36,13 +26,6 @@ export function HomePage() {
           </Link>
         </div>
       </section>
-
-      {categories.length > 0 && (
-        <section className="section">
-          <h2>Categorías</h2>
-          <CategoryTreeNav categories={categories} linkMode showSpecials />
-        </section>
-      )}
 
       <section className="section section-offers">
         <div className="section-header-inline">

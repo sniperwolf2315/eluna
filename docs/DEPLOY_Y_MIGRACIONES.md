@@ -77,6 +77,24 @@ Tras cada migración aplicada en remoto: actualizar la tabla de estado en [supab
 - **Editar** en admin → `novelty_at = now()` → reaparece en Novedades 10 días.
 - Tienda: `fetchNewProducts()` filtra `novelty_at >= hace 10 días`.
 
+### Navbar de categorías (solo frontend, sin migración)
+
+Cambios en `Layout.tsx`, `CategoryTreeNav.tsx`, `PriceSort.tsx`, `index.css`:
+
+| Elemento | Comportamiento |
+|----------|----------------|
+| **Barra principal** | Ofertas, Novedades y categorías raíz; paleta taupe/crema; hover con mini-tarjeta lunar |
+| **Subcategorías** | Segunda franja solo con hover en la navbar; se ocultan al salir o al hacer scroll |
+| **Carrusel** | Si hay más categorías de las que caben, rotan de derecha a izquierda en bucle (~18 px/s). Pausa al hover, touch o al elegir categoría |
+| **Scroll manual** | Subcategorías y modo sin overflow; degradados en bordes cuando hay más contenido |
+| **Ordenar** | Botón compacto con icono de sort (no select visible); menú desplegable; fija a la derecha de la barra |
+| **Color** | Filtro por color **quitado** de la navbar (solo queda `?orden=` en URL) |
+| **Catálogo** | `ProductsPage` y secciones en inicio sin toolbar duplicado (`showFilters={false}`) |
+
+Archivos clave: `src/components/Layout.tsx`, `CategoryTreeNav.tsx`, `PriceSort.tsx`, `src/pages/ProductsPage.tsx`, `src/index.css`.
+
+`prefers-reduced-motion`: sin carrusel automático; scroll lateral manual.
+
 ## Verificación post-deploy
 
 ```bash
@@ -86,6 +104,13 @@ npm run health:db
 ```
 
 En admin: crear/editar categoría, crear/editar producto y comprobar secciones **Ofertas**, **Novedades** e inicio.
+
+En tienda (PROD o local):
+
+1. Navbar: muchas categorías → carrusel lento; pocos ítems → barra estática.
+2. Hover en categoría con hijos → subcategorías; salir de la barra → se ocultan.
+3. Botón ordenar (icono) → Menor/Mayor precio / Más recientes; URL `?orden=`.
+4. Clic en categoría activa → subrayado rosa; carrusel pausa unos segundos.
 
 ## Edge Functions
 
@@ -107,4 +132,22 @@ Ver [ENTORNOS.md](./ENTORNOS.md) y [supabase/functions/README.md](../supabase/fu
 
 | Fecha | Rama / commit | Notas |
 |-------|---------------|-------|
+| 2026-05-26 | `main` ← `dev` | Navbar Dafiti-style: carrusel categorías, ordenar compacto, sin filtro color, scroll lateral |
 | 2026-05-26 | `main` ← `dev` | Hero, WhatsApp, categorías, fondo lunar, admin categorías, `novelty_at` |
+
+## Sesión 2026-05-26 — cierre del día
+
+**Desplegado:** frontend DEV (`dev`) y PROD (`main` → Cloudflare). **Sin migraciones SQL** nuevas.
+
+**Incluye:**
+
+- Navbar horizontal con categorías, subcategorías on-hover y efectos lunares.
+- Carrusel automático (derecha → izquierda) cuando hay overflow; velocidad ~18 px/s.
+- Ordenar en botón discreto con icono; sin filtro por color en navbar.
+- Página catálogo sin toolbar duplicado.
+
+**Pendiente para otra sesión (opcional):**
+
+- Flechas ‹ › en bordes del carrusel para quien prefiera clic.
+- Ajuste responsive fino del botón ordenar en móvil muy estrecho.
+- Organizar categorías planas en admin como principales/subcategorías (manual en panel).
