@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom'
-import { ElunaAnimatedLogo } from '@/components/ElunaAnimatedLogo'
 
 interface BrandLogoProps {
   to?: string
@@ -7,13 +6,17 @@ interface BrandLogoProps {
   onClick?: () => void
 }
 
-/** Marca: logo animado + nombre Eluna (tamaño alineado al header). */
+/** Marca oficial: imagen ELUNA con tipografía de marca. */
 export function BrandLogo({ to = '/', className = '', onClick }: BrandLogoProps) {
   const content = (
-    <>
-      <ElunaAnimatedLogo size={36} />
-      <span className="brand-logo-text">Eluna</span>
-    </>
+    <img
+      src="/images/eluna-brand.png"
+      alt="ELUNA — Sueña bonito, vive bonito"
+      className="brand-logo-img"
+      width={160}
+      height={80}
+      decoding="async"
+    />
   )
 
   if (to) {

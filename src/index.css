@@ -133,8 +133,23 @@ code {
 .brand-logo {
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
   line-height: 1;
+  flex-shrink: 0;
+}
+
+.brand-logo-img {
+  display: block;
+  width: auto;
+  height: clamp(2.35rem, 4.5vw, 3.25rem);
+  max-width: min(11rem, 42vw);
+  object-fit: contain;
+  object-position: left center;
+}
+
+.brand-logo--centered .brand-logo-img {
+  object-position: center;
+  max-width: min(14rem, 72vw);
+  height: clamp(2.75rem, 10vw, 4rem);
 }
 
 .brand-logo-text {
@@ -142,7 +157,8 @@ code {
   font-weight: 700;
   font-family: var(--font-display);
   color: var(--text-strong);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 .brand-logo--centered {
