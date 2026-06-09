@@ -52,6 +52,8 @@ create table public.categories (
   name text not null,
   slug text not null unique,
   description text,
+  parent_id uuid references public.categories (id) on delete set null,
+  sort_order integer not null default 0,
   created_at timestamptz not null default now()
 );
 

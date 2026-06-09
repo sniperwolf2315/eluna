@@ -10,6 +10,8 @@ export interface Category {
   name: string
   slug: string
   description: string | null
+  parent_id: string | null
+  sort_order: number
   created_at: string
 }
 

@@ -533,6 +533,7 @@ export async function fetchCategories(): Promise<Category[]> {
   const { data, error } = await supabase
     .from('categories')
     .select('*')
+    .order('sort_order', { ascending: true })
     .order('name')
 
   if (error) throw error
@@ -542,6 +543,8 @@ export async function fetchCategories(): Promise<Category[]> {
 export interface CategoryInput {
   name: string
   description: string
+  parentId?: string | null
+  sortOrder?: number
 }
 
 export async function createCategory(input: CategoryInput): Promise<Category> {
@@ -552,6 +555,8 @@ export async function createCategory(input: CategoryInput): Promise<Category> {
       name: input.name,
       slug,
       description: input.description || null,
+      parent_id: input.parentId || null,
+      sort_order: input.sortOrder ?? 0,
     })
     .select('*')
     .single()
@@ -570,6 +575,8 @@ export async function updateCategory(
     payload.slug = slugify(input.name)
   }
   if (input.description !== undefined) payload.description = input.description
+  if (input.parentId !== undefined) payload.parent_id = input.parentId || null
+  if (input.sortOrder !== undefined) payload.sort_order = input.sortOrder
 
   const { error } = await supabase.from('categories').update(payload).eq('id', id)
   if (error) throw error

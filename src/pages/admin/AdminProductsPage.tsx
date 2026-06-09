@@ -21,6 +21,7 @@ import {
   variantsFromProduct,
   type VariantInput,
 } from '@/lib/admin'
+import { formatCategoriesForSelect } from '@/lib/categories'
 import { fetchSuppliers } from '@/lib/suppliers'
 import { DISPATCH_OPTIONS, dispatchModeLabel } from '@/lib/dispatch'
 import { formatSizeScheme, SIZE_SCHEME_OPTIONS, type SizeScheme } from '@/lib/sizes'
@@ -447,9 +448,9 @@ export function AdminProductsPage() {
               onChange={(e) => setFilterCategory(e.target.value)}
             >
               <option value="">Todas</option>
-              {categories.map((c) => (
+              {formatCategoriesForSelect(categories).map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {c.label}
                 </option>
               ))}
             </select>
@@ -468,9 +469,9 @@ export function AdminProductsPage() {
               value={form.categoryId || defaultCategoryId(categories)}
               onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
             >
-              {categories.map((c) => (
+              {formatCategoriesForSelect(categories).map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {c.label}
                 </option>
               ))}
             </select>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, Outlet } from 'react-router-dom'
 import { BrandLogo } from '@/components/BrandLogo'
+import { WhatsappFab } from '@/components/WhatsappFab'
 import { useCart } from '@/context/CartContext'
 import { useAuth } from '@/context/AuthContext'
 import { isSupabaseConfigured } from '@/lib/supabase'
@@ -78,6 +79,8 @@ export function Layout() {
       <footer className="footer">
         <p>© {new Date().getFullYear()} Eluna. Todos los derechos reservados.</p>
       </footer>
+
+      <WhatsappFab />
     </div>
   )
 }

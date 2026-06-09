@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { CategoryTreeNav } from '@/components/CategoryTreeNav'
 import { fetchCategories } from '@/lib/categories'
 import { NOVELTIES_CATEGORY_SLUG, OFFERS_CATEGORY_SLUG } from '@/lib/products'
 import { ProductCatalog } from '@/components/ProductCatalog'
@@ -14,40 +15,32 @@ export function HomePage() {
 
   return (
     <div className="page">
-      <section className="hero">
-        <h1>Bienvenido a Eluna</h1>
-        <p>Tu catálogo online con envío a todo Colombia.</p>
-        <Link to="/productos" className="btn btn-primary">
-          Ver catálogo completo
-        </Link>
+      <section
+        className="hero hero--welcome"
+        aria-label="Eluna. Comodidad, estilo y momentos especiales."
+      >
+        <img
+          src="/images/hero-eluna.png"
+          alt=""
+          className="hero-bg"
+          decoding="async"
+          fetchPriority="high"
+        />
+        <div className="hero-overlay" aria-hidden />
+        <div className="hero-content">
+          <p className="hero-message">
+            Comodidad, estilo y momentos especiales.
+          </p>
+          <Link to="/productos" className="btn btn-primary hero-cta">
+            Ver catálogo completo
+          </Link>
+        </div>
       </section>
 
       {categories.length > 0 && (
         <section className="section">
           <h2>Categorías</h2>
-          <div className="category-filter">
-            <Link
-              to={`/productos?categoria=${OFFERS_CATEGORY_SLUG}`}
-              className="filter-chip filter-chip-offer"
-            >
-              Ofertas
-            </Link>
-            <Link
-              to={`/productos?categoria=${NOVELTIES_CATEGORY_SLUG}`}
-              className="filter-chip"
-            >
-              Novedades
-            </Link>
-            {categories.map((cat) => (
-              <Link
-                key={cat.id}
-                to={`/productos?categoria=${cat.slug}`}
-                className="filter-chip"
-              >
-                {cat.name}
-              </Link>
-            ))}
-          </div>
+          <CategoryTreeNav categories={categories} linkMode showSpecials />
         </section>
       )}
 

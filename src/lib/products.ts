@@ -1,3 +1,4 @@
+import { fetchCategories, getCategoryTreeIds, findCategoryBySlug } from '@/lib/categories'
 import { supabase } from '@/lib/supabase'
 import { isProductOnSale } from '@/lib/pricing'
 import { productUsesColors, variantOptionLabel } from '@/lib/variants'
@@ -69,7 +70,7 @@ export function formatProductInventory(product: Product): string {
 }
 
 async function runProductQuery(
-  categoryId: string | null,
+  categoryIds: string[] | null,
   sort: ProductSort
 ): Promise<Product[]> {
   const build = (select: string) => {
@@ -77,7 +78,10 @@ async function runProductQuery(
     if (sort === 'precio-asc') q = q.order('price', { ascending: true })
     else if (sort === 'precio-desc') q = q.order('price', { ascending: false })
     else q = q.order('created_at', { ascending: false })
-    if (categoryId) q = q.eq('category_id', categoryId)
+    if (categoryIds?.length === 1) q = q.eq('category_id', categoryIds[0])
+    else if (categoryIds && categoryIds.length > 1) {
+      q = q.in('category_id', categoryIds)
+    }
     return q
   }
 
@@ -175,21 +179,16 @@ export async function fetchActiveProducts(
     return fetchNewProducts(NOVELTIES_MAX_DAYS, sort)
   }
 
-  let categoryId: string | null = null
+  let categoryIds: string[] | null = null
 
   if (categorySlug) {
-    const { data: cat, error: catError } = await supabase
-      .from('categories')
-      .select('id')
-      .eq('slug', categorySlug)
-      .maybeSingle()
-
-    if (catError) throw catError
+    const allCategories = await fetchCategories()
+    const cat = findCategoryBySlug(allCategories, categorySlug)
     if (!cat) return []
-    categoryId = cat.id
+    categoryIds = getCategoryTreeIds(cat.id, allCategories)
   }
 
-  return runProductQuery(categoryId, sort)
+  return runProductQuery(categoryIds, sort)
 }
 
 export async function fetchProductBySlug(slug: string): Promise<Product | null> {
