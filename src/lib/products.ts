@@ -7,6 +7,18 @@ import type { Product, ProductImage } from '@/types/database'
 /** Slug virtual para filtrar productos en oferta (no es categoría en BD). */
 export const OFFERS_CATEGORY_SLUG = 'ofertas'
 
+/** Slug virtual: productos agregados en los últimos N días. */
+export const NOVELTIES_CATEGORY_SLUG = 'novedades'
+
+/** Días máximos en la sección Novedades. */
+export const NOVELTIES_MAX_DAYS = 10
+
+function noveltySinceIso(maxDays: number): string {
+  const since = new Date()
+  since.setDate(since.getDate() - maxDays)
+  return since.toISOString()
+}
+
 export const MAX_PRODUCT_IMAGES = 5
 
 const productSelectBase = `
@@ -92,6 +104,37 @@ function sortProducts(products: Product[], sort: ProductSort): Product[] {
   return list
 }
 
+export async function fetchNewProducts(
+  maxDays: number = NOVELTIES_MAX_DAYS,
+  sort: ProductSort = 'recientes'
+): Promise<Product[]> {
+  const since = noveltySinceIso(maxDays)
+
+  const build = (select: string) =>
+    supabase
+      .from('products')
+      .select(select)
+      .eq('is_active', true)
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+
+  const { data, error } = await build(productSelectWithVariants)
+
+  let rows: Product[]
+  if (!error) {
+    rows = (data ?? []) as unknown as Product[]
+  } else {
+    const { data: fallback, error: fallbackError } = await build(productSelectBase)
+    if (fallbackError) throw fallbackError
+    rows = (fallback ?? []) as unknown as Product[]
+  }
+
+  const withStock = rows.filter((p) => getAvailableStock(p) > 0)
+  return sort === 'recientes'
+    ? withStock
+    : sortProducts(withStock, sort)
+}
+
 export async function fetchProductsOnSale(
   sort: ProductSort = 'recientes'
 ): Promise<Product[]> {
@@ -126,6 +169,10 @@ export async function fetchActiveProducts(
 ): Promise<Product[]> {
   if (categorySlug === OFFERS_CATEGORY_SLUG) {
     return fetchProductsOnSale(sort)
+  }
+
+  if (categorySlug === NOVELTIES_CATEGORY_SLUG) {
+    return fetchNewProducts(NOVELTIES_MAX_DAYS, sort)
   }
 
   let categoryId: string | null = null
