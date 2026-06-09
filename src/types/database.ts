@@ -44,6 +44,7 @@ export interface Product {
   slug: string
   description: string | null
   price: number
+  sale_price?: number | null
   cost_price?: number | null
   vendor_price?: number | null
   stock: number

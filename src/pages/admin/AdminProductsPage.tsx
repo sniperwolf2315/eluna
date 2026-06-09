@@ -36,6 +36,8 @@ const emptyProduct = {
   description: '',
   costPrice: '',
   price: '',
+  salePrice: '',
+  onSale: false,
   vendorPrice: '',
   stock: '0',
   categoryId: '',
@@ -164,6 +166,13 @@ export function AdminProductsPage() {
       description: p.description ?? '',
       costPrice: costStr,
       price: calculated ? String(calculated.publicPrice) : String(p.price),
+      salePrice:
+        p.sale_price != null
+          ? String(p.sale_price)
+          : calculated
+            ? String(calculated.salePrice)
+            : '',
+      onSale: p.sale_price != null && p.sale_price > 0,
       vendorPrice: calculated
         ? String(calculated.vendorPrice)
         : p.vendor_price != null
@@ -249,10 +258,16 @@ export function AdminProductsPage() {
     setVariantRows(buildVariantGrid(form.sizeScheme, useColors, colors))
   }
 
-  function applyCalculatedPrices(costRaw: string) {
+  function applyCalculatedPrices(costRaw: string, onSale = form.onSale) {
     const cost = parseOptionalCop(costRaw)
     if (cost == null) {
-      setForm((f) => ({ ...f, costPrice: costRaw, price: '', vendorPrice: '' }))
+      setForm((f) => ({
+        ...f,
+        costPrice: costRaw,
+        price: '',
+        vendorPrice: '',
+        salePrice: '',
+      }))
       return
     }
     const calculated = calculatePricesFromCost(cost)
@@ -261,6 +276,8 @@ export function AdminProductsPage() {
       costPrice: costRaw,
       vendorPrice: String(calculated.vendorPrice),
       price: String(calculated.publicPrice),
+      salePrice: onSale ? String(calculated.salePrice) : '',
+      onSale,
     }))
   }
 
@@ -300,7 +317,10 @@ export function AdminProductsPage() {
       )
       return
     }
-    const { vendorPrice, publicPrice: price } = calculatePricesFromCost(costPrice)
+    const calculated = calculatePricesFromCost(costPrice)
+    const price = calculated.publicPrice
+    const vendorPrice = calculated.vendorPrice
+    const salePrice = form.onSale ? calculated.salePrice : null
 
     const keptImages =
       editingId && editingProduct
@@ -324,6 +344,7 @@ export function AdminProductsPage() {
         description: form.description,
         costPrice,
         price,
+        salePrice,
         vendorPrice,
         stock: usesVariants ? 0 : Number(form.stock),
         categoryId,
@@ -508,13 +529,40 @@ export function AdminProductsPage() {
                   className="input-readonly"
                   value={form.price}
                 />
-                <span className="field-hint">Compra + 50 % + comisión Wompi (automático)</span>
+                <span className="field-hint">Compra + 60 % + comisión Wompi (automático)</span>
               </label>
             </div>
+            <label className="checkbox-inline pricing-offer-toggle">
+              <input
+                type="checkbox"
+                checked={form.onSale}
+                onChange={(e) => {
+                  const on = e.target.checked
+                  if (form.costPrice.trim()) {
+                    applyCalculatedPrices(form.costPrice, on)
+                  } else {
+                    setForm((f) => ({ ...f, onSale: on, salePrice: '' }))
+                  }
+                }}
+              />
+              Marcar precio de oferta (−10 % sobre el público)
+            </label>
+            {form.onSale && (
+              <label>
+                Precio de oferta
+                <input
+                  type="number"
+                  readOnly
+                  tabIndex={-1}
+                  className="input-readonly"
+                  value={form.salePrice}
+                />
+              </label>
+            )}
             {pricePreview && (
               <ul className="pricing-breakdown muted small">
                 <li>
-                  Base venta (+50 %): <strong>{formatPrice(pricePreview.retailBase)}</strong>
+                  Base venta (+60 %): <strong>{formatPrice(pricePreview.retailBase)}</strong>
                 </li>
                 <li>
                   Comisión Wompi estimada:{' '}
@@ -523,6 +571,11 @@ export function AdminProductsPage() {
                 <li>
                   Precio final tienda: <strong>{formatPrice(pricePreview.publicPrice)}</strong>
                 </li>
+                {form.onSale && (
+                  <li>
+                    Precio oferta (−10 %): <strong>{formatPrice(pricePreview.salePrice)}</strong>
+                  </li>
+                )}
               </ul>
             )}
           </fieldset>
@@ -738,6 +791,7 @@ export function AdminProductsPage() {
                 <h3>{p.name}</h3>
                 <p className="muted small">
                   {p.categories?.name ?? '—'} · Público {formatPrice(p.price)}
+                  {p.sale_price != null ? ` · Oferta ${formatPrice(p.sale_price)}` : ''}
                   {p.vendor_price != null ? ` · Mayorista ${formatPrice(p.vendor_price)}` : ''}
                   {p.cost_price != null ? ` · Compra ${formatPrice(p.cost_price)}` : ''} · Inventario:{' '}
                   {formatProductInventory(p)}

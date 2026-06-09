@@ -3,7 +3,8 @@ import { Link, useParams } from 'react-router-dom'
 import { useCart } from '@/context/CartContext'
 import { ProductImageGallery } from '@/components/ProductImageGallery'
 import { SizePicker } from '@/components/SizePicker'
-import { formatPrice } from '@/lib/format'
+import { ProductPrice } from '@/components/ProductPrice'
+import { getProductDisplayPrice } from '@/lib/pricing'
 import {
   fetchProductBySlug,
   getAvailableStock,
@@ -92,7 +93,7 @@ export function ProductDetailPage() {
         dispatchMode: product!.dispatch_mode ?? 'store',
         name: product!.name,
         slug: product!.slug,
-        price: product!.price,
+        price: getProductDisplayPrice(product!),
         imageUrl,
         stock: hasSizes ? selectedVariant!.stock : product!.stock,
       },
@@ -108,7 +109,7 @@ export function ProductDetailPage() {
       <div className="product-detail-info">
         <Link to="/productos" className="breadcrumb">← Catálogo</Link>
         <h1>{product.name}</h1>
-        <p className="product-detail-price">{formatPrice(product.price)}</p>
+        <ProductPrice product={product} className="product-detail-price" />
         {product.description && <p className="product-detail-desc">{product.description}</p>}
         <p className="muted">
           {hasSizes

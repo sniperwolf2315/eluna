@@ -78,6 +78,7 @@ export interface ProductInput {
   name: string
   description: string
   price: number
+  salePrice?: number | null
   costPrice?: number | null
   vendorPrice?: number | null
   stock: number
@@ -101,6 +102,10 @@ export async function createProduct(input: ProductInput): Promise<Product> {
       slug,
       description: input.description || null,
       price: normalizeCop(input.price),
+      sale_price:
+        input.salePrice != null && input.salePrice > 0
+          ? normalizeCop(input.salePrice)
+          : null,
       cost_price:
         input.costPrice != null && input.costPrice > 0
           ? normalizeCop(input.costPrice)
@@ -147,6 +152,12 @@ export async function updateProduct(
   }
   if (input.description !== undefined) payload.description = input.description
   if (input.price !== undefined) payload.price = normalizeCop(input.price)
+  if (input.salePrice !== undefined) {
+    payload.sale_price =
+      input.salePrice != null && input.salePrice > 0
+        ? normalizeCop(input.salePrice)
+        : null
+  }
   if (input.costPrice !== undefined) {
     payload.cost_price =
       input.costPrice != null && input.costPrice > 0
