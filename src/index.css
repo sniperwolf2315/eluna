@@ -413,9 +413,9 @@ code {
   color: #fffefb;
   font-family: var(--font-display);
   font-weight: 500;
-  font-size: clamp(1.1rem, 1.2vw + 0.85rem, 1.65rem);
-  line-height: 1.45;
-  letter-spacing: 0.05em;
+  font-size: clamp(1.2rem, 1.8vw + 0.75rem, 2.5rem);
+  line-height: 1.35;
+  letter-spacing: 0.06em;
   text-wrap: balance;
   text-shadow:
     0 2px 4px rgba(20, 16, 14, 0.75),
@@ -426,16 +426,18 @@ code {
 .hero--welcome .hero-message::before {
   content: '·';
   display: block;
-  margin-bottom: 0.35rem;
-  font-size: 1.25rem;
+  margin-bottom: clamp(0.25rem, 0.8vw, 0.5rem);
+  font-size: clamp(1.1rem, 1.2vw + 0.6rem, 1.75rem);
   line-height: 1;
   color: rgba(255, 251, 245, 0.9);
   text-shadow: 0 2px 8px rgba(20, 16, 14, 0.5);
 }
 
 .hero--welcome .hero-cta {
-  margin-top: 0.15rem;
-  min-width: 12rem;
+  margin-top: clamp(0.15rem, 0.5vw, 0.35rem);
+  min-width: clamp(12rem, 18vw, 15rem);
+  padding: clamp(0.65rem, 1vw, 0.85rem) clamp(1.25rem, 2vw, 1.75rem);
+  font-size: clamp(0.95rem, 0.6vw + 0.75rem, 1.1rem);
   box-shadow: 0 4px 16px rgba(92, 78, 66, 0.22);
 }
 

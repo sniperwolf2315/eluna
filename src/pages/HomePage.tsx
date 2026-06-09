@@ -7,7 +7,7 @@ export function HomePage() {
     <div className="page">
       <section
         className="hero hero--welcome"
-        aria-label="Eluna. Comodidad, estilo y momentos especiales."
+        aria-label="Eluna. Sueña bonito, vive bonito."
       >
         <img
           src="/images/hero-eluna.png"
@@ -19,7 +19,7 @@ export function HomePage() {
         <div className="hero-overlay" aria-hidden />
         <div className="hero-content">
           <p className="hero-message">
-            Comodidad, estilo y momentos especiales.
+            Sueña bonito, vive bonito.
           </p>
           <Link to="/productos" className="btn btn-primary hero-cta">
             Ver catálogo completo
