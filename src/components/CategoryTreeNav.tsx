@@ -24,6 +24,20 @@ function prefersReducedMotion() {
   )
 }
 
+function measureStripContentWidth(container: HTMLElement): number {
+  const items = container.querySelectorAll<HTMLElement>('.category-navbar-item, .filter-clear')
+  if (items.length === 0) return container.scrollWidth
+
+  const styles = getComputedStyle(container)
+  const gap = Number.parseFloat(styles.gap || styles.columnGap || '0') || 4
+  let total = 0
+  items.forEach((item, index) => {
+    total += item.offsetWidth
+    if (index > 0) total += gap
+  })
+  return total
+}
+
 function NavbarScrollStrip({
   trackClassName,
   ariaLabel,
@@ -47,7 +61,9 @@ function NavbarScrollStrip({
     const set =
       setRef.current ??
       viewport.querySelector<HTMLElement>('.category-navbar-carousel-set')
-    const contentWidth = set?.scrollWidth ?? viewport.scrollWidth
+    const contentWidth = set
+      ? measureStripContentWidth(set)
+      : measureStripContentWidth(viewport)
     const overflow = contentWidth > viewport.clientWidth + 2
     const useCarousel = overflow && autoCarousel && !prefersReducedMotion()
     setCarouselActive(useCarousel)
@@ -73,17 +89,22 @@ function NavbarScrollStrip({
     const viewport = viewportRef.current
     if (!viewport) return
 
-    measure()
-    viewport.addEventListener('scroll', measure, { passive: true })
-    const observer = new ResizeObserver(measure)
+    const runMeasure = () => measure()
+    runMeasure()
+    const raf = requestAnimationFrame(() => requestAnimationFrame(runMeasure))
+
+    viewport.addEventListener('scroll', runMeasure, { passive: true })
+    const observer = new ResizeObserver(runMeasure)
     observer.observe(viewport)
-    if (setRef.current) observer.observe(setRef.current)
+    const setEl = setRef.current ?? viewport.querySelector('.category-navbar-carousel-set')
+    if (setEl) observer.observe(setEl)
 
     return () => {
-      viewport.removeEventListener('scroll', measure)
+      cancelAnimationFrame(raf)
+      viewport.removeEventListener('scroll', runMeasure)
       observer.disconnect()
     }
-  }, [measure, children])
+  }, [measure, children, carouselActive])
 
   useEffect(() => {
     if (!carouselActive) return
@@ -122,8 +143,6 @@ function NavbarScrollStrip({
     <div
       className={wrapClass}
       style={{ '--navbar-fade': fadeColor } as React.CSSProperties}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
       onTouchStart={() => setPaused(true)}
       onTouchEnd={() => {
         window.setTimeout(() => setPaused(false), 3500)
@@ -134,10 +153,6 @@ function NavbarScrollStrip({
         className={`${trackClassName}${carouselActive ? ' category-navbar-carousel-viewport' : ''}`}
         role={carouselActive ? undefined : 'tablist'}
         aria-label={carouselActive ? undefined : ariaLabel}
-        onFocusCapture={() => setPaused(true)}
-        onBlurCapture={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPaused(false)
-        }}
       >
         {carouselActive ? (
           <div
