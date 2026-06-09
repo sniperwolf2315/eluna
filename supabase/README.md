@@ -29,6 +29,7 @@
 | **`migrations/20260614120000_vendor_store_sale_deliveries.sql`** | Venta desde tienda → entrega física pendiente; admin aprueba y carga inventario vendedor. |
 | **`migrations/20260615120000_inventory_movements.sql`** | Panel inventario unificado, transferencias tienda↔vendedor y historial de movimientos. |
 | **`migrations/20260616120000_product_sale_price.sql`** | `sale_price` para precio de oferta en productos. |
+| **`migrations/20260617120000_fix_vendor_stock_variant_delete.sql`** | Evita duplicados en `vendor_stock` al editar variantes de producto. |
 | **`grant-admin.sql`** | Marca `is_admin = true` por correo (añade el de tu compañero). |
 | **`grant-vendor.sql`** | Marca `is_vendor = true` por correo (ventas físicas). |
 | **`fix-orders-admin.sql`** | Solo si faltan RPC/políticas de admin en una BD vieja (también en `schema.sql`). |
