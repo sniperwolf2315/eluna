@@ -8,7 +8,7 @@ import type { Product, ProductImage } from '@/types/database'
 /** Slug virtual para filtrar productos en oferta (no es categoría en BD). */
 export const OFFERS_CATEGORY_SLUG = 'ofertas'
 
-/** Slug virtual: productos agregados en los últimos N días. */
+/** Slug virtual: productos en ventana de novedad (últimos N días). */
 export const NOVELTIES_CATEGORY_SLUG = 'novedades'
 
 /** Días máximos en la sección Novedades. */
@@ -18,6 +18,21 @@ function noveltySinceIso(maxDays: number): string {
   const since = new Date()
   since.setDate(since.getDate() - maxDays)
   return since.toISOString()
+}
+
+/** Fecha que define si el producto aparece en Novedades (edición admin o creación). */
+export function productNoveltyAt(product: Product): string {
+  return product.novelty_at ?? product.created_at
+}
+
+export function isProductInNovelties(
+  product: Product,
+  maxDays: number = NOVELTIES_MAX_DAYS
+): boolean {
+  if (!product.is_active || getAvailableStock(product) <= 0) return false
+  const since = new Date()
+  since.setDate(since.getDate() - maxDays)
+  return new Date(productNoveltyAt(product)) >= since
 }
 
 export const MAX_PRODUCT_IMAGES = 5
@@ -119,8 +134,8 @@ export async function fetchNewProducts(
       .from('products')
       .select(select)
       .eq('is_active', true)
-      .gte('created_at', since)
-      .order('created_at', { ascending: false })
+      .gte('novelty_at', since)
+      .order('novelty_at', { ascending: false })
 
   const { data, error } = await build(productSelectWithVariants)
 

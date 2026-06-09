@@ -206,6 +206,8 @@ export async function updateProduct(
     }
   }
 
+  payload.novelty_at = new Date().toISOString()
+
   const { error } = await supabase.from('products').update(payload).eq('id', id)
   if (error) throw error
 
@@ -542,26 +544,36 @@ export async function fetchCategories(): Promise<Category[]> {
 
 export interface CategoryInput {
   name: string
-  description: string
+  description?: string | null
   parentId?: string | null
   sortOrder?: number
 }
 
 export async function createCategory(input: CategoryInput): Promise<Category> {
-  const slug = slugify(input.name)
+  const name = input.name.trim()
+  const slug = slugify(name)
+  if (!slug) {
+    throw new Error('El nombre debe incluir letras o números.')
+  }
+
   const { data, error } = await supabase
     .from('categories')
     .insert({
-      name: input.name,
+      name,
       slug,
-      description: input.description || null,
+      description: input.description?.trim() || null,
       parent_id: input.parentId || null,
       sort_order: input.sortOrder ?? 0,
     })
     .select('*')
     .single()
 
-  if (error) throw error
+  if (error) {
+    if (error.code === '23505') {
+      throw new Error('Ya existe una categoría con ese nombre.')
+    }
+    throw error
+  }
   return data as Category
 }
 

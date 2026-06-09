@@ -72,10 +72,16 @@ Aplica cada archivo nuevo en **ambos** proyectos (o solo en el que uses):
 
 ```bash
 npx supabase link --project-ref TU_REF
-npx supabase db query -f supabase/migrations/NOMBRE.sql --linked
+npx supabase db query --linked --file supabase/migrations/NOMBRE.sql
 ```
 
-Lista en [supabase/README.md](../supabase/README.md).
+- Lista de archivos: [supabase/README.md](../supabase/README.md)
+- **Checklist despliegue + estado migraciones:** [DEPLOY_Y_MIGRACIONES.md](./DEPLOY_Y_MIGRACIONES.md)
+
+### Reglas de negocio recientes (BD)
+
+- **Categorías:** `parent_id` / `sort_order`; subcategorías en admin con lista desplegable.
+- **Novedades:** columna `products.novelty_at`; al editar producto en admin se renueva la ventana de 10 días (no usa `created_at` ni `updated_at`).
 
 ## Flujo de trabajo Git
 

@@ -22,7 +22,7 @@ interface ProductCatalogProps {
   showFilters?: boolean
   /** Solo productos con precio de oferta activo */
   onSaleOnly?: boolean
-  /** Solo productos agregados en los últimos días (Novedades) */
+  /** Solo productos en ventana de novedad (últimos N días) */
   newArrivalsOnly?: boolean
   /** No renderizar nada si no hay productos (útil en inicio) */
   hideWhenEmpty?: boolean
@@ -145,7 +145,7 @@ export function ProductCatalog({
           {isOffersView
             ? 'No hay productos en oferta por ahora.'
             : isNoveltiesView
-              ? `No hay productos nuevos en los últimos ${NOVELTIES_MAX_DAYS} días.`
+              ? `No hay novedades en los últimos ${NOVELTIES_MAX_DAYS} días.`
               : categorySlug
               ? 'No hay productos en esta categoría.'
               : 'No hay productos disponibles por ahora.'}

@@ -14,6 +14,7 @@
 | Documento | Contenido |
 |-----------|-----------|
 | [ENTORNOS.md](./ENTORNOS.md) | Supabase DEV vs PROD, variables, URLs |
+| [DEPLOY_Y_MIGRACIONES.md](./DEPLOY_Y_MIGRACIONES.md) | Checklist deploy, migraciones SQL, estado PROD/DEV |
 | [DEPLOY_CLOUDFLARE.md](./DEPLOY_CLOUDFLARE.md) | Cloudflare Pages paso a paso |
 | [PRODUCCION_Y_CATALOGO_TIENDAS.txt](./PRODUCCION_Y_CATALOGO_TIENDAS.txt) | Checklist producción y réplica de tienda |
 
