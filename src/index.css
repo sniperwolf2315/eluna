@@ -1683,7 +1683,6 @@ code {
   will-change: transform;
 }
 
-.category-navbar-scroll.is-carousel:hover .category-navbar-carousel-track,
 .category-navbar-scroll.is-carousel.is-paused .category-navbar-carousel-track {
   animation-play-state: paused;
 }
@@ -1712,6 +1711,9 @@ code {
   align-items: center;
   gap: 0.2rem;
   margin-bottom: 0;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
