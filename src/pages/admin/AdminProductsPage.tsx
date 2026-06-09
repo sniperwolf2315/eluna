@@ -2,7 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ColorOptionsEditor } from '@/components/ColorOptionsEditor'
 import { ProductVariantEditor } from '@/components/ProductVariantEditor'
-import { copAmountHint, formatPrice, MIN_COP, parseOptionalCop, parseRequiredCop } from '@/lib/format'
+import { formatPrice, MIN_COP, parseOptionalCop } from '@/lib/format'
+import {
+  calculatePricesFromCost,
+  pricingFormulaHint,
+  wompiCommissionCOP,
+} from '@/lib/pricing'
 import {
   createProduct,
   deleteProduct,
@@ -149,12 +154,21 @@ export function AdminProductsPage() {
   function startEdit(p: Product) {
     setEditingId(p.id)
     const scheme = (p.size_scheme ?? 'none') as SizeScheme
+    const costStr = p.cost_price != null ? String(p.cost_price) : ''
+    const calculated =
+      p.cost_price != null && p.cost_price > 0
+        ? calculatePricesFromCost(p.cost_price)
+        : null
     setForm({
       name: p.name,
       description: p.description ?? '',
-      costPrice: p.cost_price != null ? String(p.cost_price) : '',
-      price: String(p.price),
-      vendorPrice: p.vendor_price != null ? String(p.vendor_price) : '',
+      costPrice: costStr,
+      price: calculated ? String(calculated.publicPrice) : String(p.price),
+      vendorPrice: calculated
+        ? String(calculated.vendorPrice)
+        : p.vendor_price != null
+          ? String(p.vendor_price)
+          : '',
       stock: String(p.stock),
       categoryId: p.category_id ?? '',
       isActive: p.is_active,
@@ -235,6 +249,25 @@ export function AdminProductsPage() {
     setVariantRows(buildVariantGrid(form.sizeScheme, useColors, colors))
   }
 
+  function applyCalculatedPrices(costRaw: string) {
+    const cost = parseOptionalCop(costRaw)
+    if (cost == null) {
+      setForm((f) => ({ ...f, costPrice: costRaw, price: '', vendorPrice: '' }))
+      return
+    }
+    const calculated = calculatePricesFromCost(cost)
+    setForm((f) => ({
+      ...f,
+      costPrice: costRaw,
+      vendorPrice: String(calculated.vendorPrice),
+      price: String(calculated.publicPrice),
+    }))
+  }
+
+  const costPreview = form.costPrice.trim() ? parseOptionalCop(form.costPrice) : null
+  const pricePreview =
+    costPreview != null ? calculatePricesFromCost(costPreview) : null
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setFormError(null)
@@ -260,21 +293,14 @@ export function AdminProductsPage() {
       setFormError('El nombre del producto es obligatorio.')
       return
     }
-    const price = parseRequiredCop(form.price)
-    if (price == null) {
-      setFormError(`El precio público debe ser al menos ${formatPrice(MIN_COP)} (pesos enteros).`)
+    const costPrice = parseOptionalCop(form.costPrice)
+    if (costPrice == null) {
+      setFormError(
+        `Indica el precio de compra (mínimo ${formatPrice(MIN_COP)}). Los demás precios se calculan automáticamente.`
+      )
       return
     }
-    const costPrice = form.costPrice.trim() ? parseOptionalCop(form.costPrice) : null
-    if (form.costPrice.trim() && costPrice == null) {
-      setFormError(`El precio de compra debe ser al menos ${formatPrice(MIN_COP)}.`)
-      return
-    }
-    const vendorPrice = form.vendorPrice.trim() ? parseOptionalCop(form.vendorPrice) : null
-    if (form.vendorPrice.trim() && vendorPrice == null) {
-      setFormError(`El precio mayorista debe ser al menos ${formatPrice(MIN_COP)}.`)
-      return
-    }
+    const { vendorPrice, publicPrice: price } = calculatePricesFromCost(costPrice)
 
     const keptImages =
       editingId && editingProduct
@@ -447,51 +473,58 @@ export function AdminProductsPage() {
           </label>
           <fieldset className="pricing-fieldset">
             <legend>Precios (COP)</legend>
-            <p className="muted small pricing-hint">
-              Ejemplo: compras a $10.000, vendes al público a $35.000 y entregas al vendedor a
-              $20.000 (mayorista). {copAmountHint()}
-            </p>
+            <p className="muted small pricing-hint">{pricingFormulaHint()}</p>
             <div className="form-row">
               <label>
-                Precio de compra
-                <input
-                  type="number"
-                  min={MIN_COP}
-                  step={1}
-                  placeholder="Ej. 10000"
-                  value={form.costPrice}
-                  onChange={(e) => setForm((f) => ({ ...f, costPrice: e.target.value }))}
-                />
-                <span className="field-hint">Tu costo (solo referencia admin)</span>
-              </label>
-              <label>
-                Precio público *
+                Precio de compra *
                 <input
                   type="number"
                   required
                   min={MIN_COP}
                   step={1}
-                  placeholder="Ej. 35000"
-                  value={form.price}
-                  onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
+                  placeholder="Ej. 10000"
+                  value={form.costPrice}
+                  onChange={(e) => applyCalculatedPrices(e.target.value)}
                 />
-                <span className="field-hint">Tienda online</span>
+                <span className="field-hint">Base para calcular mayorista y público</span>
               </label>
               <label>
                 Precio mayorista (vendedor)
                 <input
                   type="number"
-                  min={MIN_COP}
-                  step={1}
-                  placeholder="Ej. 20000"
+                  readOnly
+                  tabIndex={-1}
+                  className="input-readonly"
                   value={form.vendorPrice}
-                  onChange={(e) => setForm((f) => ({ ...f, vendorPrice: e.target.value }))}
                 />
-                <span className="field-hint">
-                  Entrega a vendedores y cartera al asignar inventario
-                </span>
+                <span className="field-hint">Compra + 30 % (automático)</span>
+              </label>
+              <label>
+                Precio público (tienda online)
+                <input
+                  type="number"
+                  readOnly
+                  tabIndex={-1}
+                  className="input-readonly"
+                  value={form.price}
+                />
+                <span className="field-hint">Compra + 50 % + comisión Wompi (automático)</span>
               </label>
             </div>
+            {pricePreview && (
+              <ul className="pricing-breakdown muted small">
+                <li>
+                  Base venta (+50 %): <strong>{formatPrice(pricePreview.retailBase)}</strong>
+                </li>
+                <li>
+                  Comisión Wompi estimada:{' '}
+                  <strong>{formatPrice(wompiCommissionCOP(pricePreview.publicPrice))}</strong>
+                </li>
+                <li>
+                  Precio final tienda: <strong>{formatPrice(pricePreview.publicPrice)}</strong>
+                </li>
+              </ul>
+            )}
           </fieldset>
           <div className="form-row">
             {!usesVariants && (
