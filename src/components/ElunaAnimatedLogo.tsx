@@ -1,8 +1,7 @@
 import type { CSSProperties } from 'react'
 
 const DEFAULT_LOGO_SRC =
-  import.meta.env.VITE_BRAND_LOGO_URL?.trim() ||
-  'https://cdn.beacons.ai/user_content/eQ127a1uMGOFB2G6XsxXN4ud8Dx2/profile_eluashop.png'
+  import.meta.env.VITE_BRAND_LOGO_URL?.trim() || '/images/eluna-logo-icon.png'
 
 interface ElunaAnimatedLogoProps {
   /** Altura del avatar en px (alinear con el texto del header ~32–40) */
