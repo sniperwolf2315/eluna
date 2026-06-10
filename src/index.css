@@ -1613,10 +1613,103 @@ code {
   margin-left: 0.25rem;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .category-tree-nav {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
+}
+
+.category-tree-nav--select {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.45rem clamp(0.35rem, 1.25vw, 0.85rem);
+}
+
+.category-select-wrap {
+  flex: 1 1 8.5rem;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+}
+
+.category-select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem 2rem 0.5rem 0.65rem;
+  border: 1px solid rgba(250, 246, 241, 0.18);
+  border-radius: 8px;
+  background-color: rgba(250, 246, 241, 0.08);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%23FAF6F1' stroke-opacity='0.72' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+  color: var(--cream);
+  font-family: inherit;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.category-select:hover {
+  border-color: rgba(201, 164, 106, 0.45);
+  background-color: rgba(250, 246, 241, 0.12);
+}
+
+.category-select:focus {
+  outline: none;
+}
+
+.category-select:focus-visible {
+  outline: 2px solid rgba(201, 164, 106, 0.55);
+  outline-offset: 2px;
+}
+
+.category-select--sub {
+  background-color: rgba(250, 246, 241, 0.05);
+  border-color: rgba(250, 246, 241, 0.14);
+}
+
+.category-select-clear {
+  flex-shrink: 0;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid rgba(250, 246, 241, 0.16);
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(250, 246, 241, 0.75);
+  font-family: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.category-select-clear:hover {
+  background: rgba(250, 246, 241, 0.08);
+  color: var(--gold);
+}
+
+.category-navbar-row > .category-tree-nav--select {
+  flex: 1;
+  min-width: 0;
 }
 
 .category-tree-nav-main {
@@ -1796,9 +1889,62 @@ code {
   opacity: 1;
 }
 
-.category-navbar-scroll.is-carousel::before,
-.category-navbar-scroll.is-carousel::after {
-  opacity: 1;
+.category-navbar-scroll-btn {
+  position: absolute;
+  top: 50%;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  padding: 0;
+  border: 1px solid rgba(250, 246, 241, 0.14);
+  border-radius: 50%;
+  background: rgba(92, 78, 66, 0.94);
+  color: var(--cream);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  transform: translateY(-50%);
+  box-shadow: 0 2px 10px rgba(20, 16, 14, 0.28);
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.category-navbar-scroll-btn:hover {
+  background: #6d5d4f;
+  color: var(--gold);
+  border-color: rgba(201, 164, 106, 0.35);
+}
+
+.category-navbar-scroll-btn:focus {
+  outline: none;
+}
+
+.category-navbar-scroll-btn:focus-visible {
+  outline: 2px solid rgba(201, 164, 106, 0.55);
+  outline-offset: 2px;
+}
+
+.category-navbar-scroll-btn--prev {
+  left: 0.2rem;
+}
+
+.category-navbar-scroll-btn--next {
+  right: 0.2rem;
+}
+
+.category-navbar-scroll.can-scroll-left .category-navbar-track,
+.category-navbar-scroll.can-scroll-left .category-navbar-subtrack {
+  scroll-padding-inline-start: 2rem;
+}
+
+.category-navbar-scroll.can-scroll-right .category-navbar-track,
+.category-navbar-scroll.can-scroll-right .category-navbar-subtrack {
+  scroll-padding-inline-end: 2rem;
 }
 
 .category-navbar-carousel-viewport {
@@ -1861,6 +2007,20 @@ code {
   scroll-padding-inline: 0.65rem;
   scrollbar-width: thin;
   scrollbar-color: rgba(250, 246, 241, 0.22) transparent;
+  touch-action: pan-x;
+  cursor: grab;
+  user-select: none;
+}
+
+.category-navbar-track.is-dragging,
+.category-navbar-subtrack.is-dragging {
+  cursor: grabbing;
+  scroll-behavior: auto;
+}
+
+.category-navbar-track.is-dragging .category-navbar-item,
+.category-navbar-subtrack.is-dragging .category-navbar-item {
+  pointer-events: none;
 }
 
 .category-navbar-track.category-filter,

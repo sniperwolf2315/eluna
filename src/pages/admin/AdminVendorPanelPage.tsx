@@ -10,6 +10,7 @@ import {
   type VendorPhysicalDelivery,
 } from '@/lib/vendorSales'
 import {
+  assignVendorCustomCharge,
   assignVendorStock,
   fetchVendorStock,
   fetchVendorsForAdmin,
@@ -17,7 +18,9 @@ import {
   ledgerTypeLabel,
   recordVendorPayment,
   updateVendorCreditLimit,
+  updateVendorLedgerEntry,
   walletStatusLabel,
+  type VendorLedgerEntry,
   type VendorListItem,
   type VendorStockLine,
 } from '@/lib/vendorWallet'
@@ -55,6 +58,13 @@ export function AdminVendorPanelPage() {
   const [creditLimit, setCreditLimit] = useState('')
   const [pendingDeliveries, setPendingDeliveries] = useState<VendorPhysicalDelivery[]>([])
   const [deliveringId, setDeliveringId] = useState<string | null>(null)
+
+  const [customAmount, setCustomAmount] = useState('')
+  const [customDescription, setCustomDescription] = useState('')
+
+  const [editingEntry, setEditingEntry] = useState<VendorLedgerEntry | null>(null)
+  const [editAmount, setEditAmount] = useState('')
+  const [editDescription, setEditDescription] = useState('')
 
   const selectedProduct = products.find((p) => p.id === assignProductId)
   const variantOptions = selectedProduct?.product_variants?.filter((v) => v.stock >= 0) ?? []
@@ -208,6 +218,80 @@ export function AdminVendorPanelPage() {
       setError(formatSupabaseError(err))
     } finally {
       setDeliveringId(null)
+    }
+  }
+
+  async function handleCustomCharge(e: FormEvent) {
+    e.preventDefault()
+    if (!vendorId) return
+    const amount = parseOptionalCop(customAmount)
+    if (amount == null) {
+      setError(`El monto debe ser al menos ${formatPrice(MIN_COP)}.`)
+      return
+    }
+    if (!customDescription.trim()) {
+      setError('Indica el motivo del cargo (producto o concepto fuera de catálogo).')
+      return
+    }
+
+    setSubmitting(true)
+    setError(null)
+    setSuccess(null)
+    try {
+      await assignVendorCustomCharge({
+        vendorId,
+        amount,
+        description: customDescription.trim(),
+      })
+      setSuccess('Cargo registrado en la cartera del vendedor.')
+      setCustomAmount('')
+      setCustomDescription('')
+      await loadVendorData(vendorId)
+      setVendors(await fetchVendorsForAdmin())
+    } catch (err) {
+      setError(formatSupabaseError(err))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  function openEditEntry(entry: VendorLedgerEntry) {
+    setEditingEntry(entry)
+    setEditAmount(String(Math.abs(entry.amount)))
+    setEditDescription(entry.description ?? '')
+  }
+
+  async function handleEditEntry(e: FormEvent) {
+    e.preventDefault()
+    if (!editingEntry || !vendorId) return
+
+    const amount = parseOptionalCop(editAmount)
+    if (amount == null) {
+      setError(`El monto debe ser al menos ${formatPrice(MIN_COP)}.`)
+      return
+    }
+    if (!editDescription.trim()) {
+      setError('Indica la descripción del movimiento.')
+      return
+    }
+
+    setSubmitting(true)
+    setError(null)
+    setSuccess(null)
+    try {
+      await updateVendorLedgerEntry({
+        ledgerId: editingEntry.id,
+        description: editDescription.trim(),
+        amount: editingEntry.amount < 0 ? undefined : amount,
+      })
+      setSuccess('Movimiento actualizado.')
+      setEditingEntry(null)
+      await loadVendorData(vendorId)
+      setVendors(await fetchVendorsForAdmin())
+    } catch (err) {
+      setError(formatSupabaseError(err))
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -407,6 +491,38 @@ export function AdminVendorPanelPage() {
               </button>
             </form>
 
+            <form className="form admin-form admin-card" onSubmit={handleCustomCharge}>
+              <h2>Cargo fuera de catálogo</h2>
+              <p className="muted small">
+                Para productos que no están en el catálogo: registra el monto y el motivo. El
+                vendedor lo verá en su cartera para realizar abonos.
+              </p>
+              <label>
+                Monto (COP)
+                <input
+                  type="number"
+                  min={MIN_COP}
+                  step={1}
+                  required
+                  value={customAmount}
+                  onChange={(e) => setCustomAmount(e.target.value)}
+                />
+              </label>
+              <label>
+                Motivo / descripción
+                <textarea
+                  required
+                  rows={3}
+                  value={customDescription}
+                  onChange={(e) => setCustomDescription(e.target.value)}
+                  placeholder="Ej. Set pijamas proveedor externo — lote marzo"
+                />
+              </label>
+              <button type="submit" className="btn btn-primary" disabled={submitting}>
+                Registrar cargo
+              </button>
+            </form>
+
             <form className="form admin-form admin-card" onSubmit={handlePayment}>
               <h2>Registrar abono</h2>
               <label>
@@ -492,6 +608,7 @@ export function AdminVendorPanelPage() {
                     <th>Descripción</th>
                     <th>Monto</th>
                     <th>Saldo</th>
+                    <th></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -505,11 +622,65 @@ export function AdminVendorPanelPage() {
                         {formatPrice(Math.abs(entry.amount))}
                       </td>
                       <td>{formatPrice(entry.balance_after)}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => openEditEntry(entry)}
+                        >
+                          Editar
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+          )}
+          {editingEntry && (
+            <form className="form admin-form admin-card" onSubmit={handleEditEntry}>
+              <h2>Editar movimiento</h2>
+              <p className="muted small">
+                Tipo: {ledgerTypeLabel(editingEntry.entry_type)} ·{' '}
+                {new Date(editingEntry.created_at).toLocaleString('es-CO')}
+              </p>
+              <label>
+                Monto (COP)
+                <input
+                  type="number"
+                  min={MIN_COP}
+                  step={1}
+                  required
+                  value={editAmount}
+                  onChange={(e) => setEditAmount(e.target.value)}
+                  disabled={editingEntry.amount < 0}
+                />
+              </label>
+              {editingEntry.amount < 0 && (
+                <p className="muted small">Los abonos solo se pueden corregir en la descripción.</p>
+              )}
+              <label>
+                Descripción
+                <textarea
+                  required
+                  rows={3}
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                />
+              </label>
+              <div className="form-actions">
+                <button type="submit" className="btn btn-primary" disabled={submitting}>
+                  Guardar cambios
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setEditingEntry(null)}
+                >
+                  Cancelar
+                </button>
+              </div>
+            </form>
           )}
         </>
       )}

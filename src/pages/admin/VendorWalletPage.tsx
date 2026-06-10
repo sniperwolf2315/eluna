@@ -65,7 +65,8 @@ export function VendorWalletPage() {
       </div>
 
       <p className="muted">
-        Historial de asignaciones, abonos y saldo pendiente con Eluna.
+        Historial de asignaciones, cargos fuera de catálogo, abonos y saldo pendiente con Eluna.
+        Cada movimiento muestra el monto y el motivo registrado por administración.
       </p>
 
       {error && <p className="error-text admin-alert">{error}</p>}

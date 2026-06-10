@@ -69,6 +69,12 @@ function walletErrorMessage(err: unknown): string | null {
   if (msg.includes('vendor_required')) {
     return 'Selecciona un vendedor.'
   }
+  if (msg.includes('description_required')) {
+    return 'Indica el motivo del cargo.'
+  }
+  if (msg.includes('ledger_entry_not_found')) {
+    return 'Movimiento no encontrado.'
+  }
   return null
 }
 
@@ -161,6 +167,32 @@ export async function updateVendorCreditLimit(input: {
     p_vendor_id: input.vendorId,
     p_credit_limit: input.creditLimit,
     p_notes: input.notes ?? null,
+  })
+  if (error) throw new Error(walletErrorMessage(error) ?? error.message)
+}
+
+export async function assignVendorCustomCharge(input: {
+  vendorId: string
+  amount: number
+  description: string
+}): Promise<void> {
+  const { error } = await supabase.rpc('assign_vendor_custom_charge', {
+    p_vendor_id: input.vendorId,
+    p_amount: input.amount,
+    p_description: input.description,
+  })
+  if (error) throw new Error(walletErrorMessage(error) ?? error.message)
+}
+
+export async function updateVendorLedgerEntry(input: {
+  ledgerId: string
+  description?: string
+  amount?: number
+}): Promise<void> {
+  const { error } = await supabase.rpc('update_vendor_ledger_entry', {
+    p_ledger_id: input.ledgerId,
+    p_description: input.description ?? null,
+    p_amount: input.amount ?? null,
   })
   if (error) throw new Error(walletErrorMessage(error) ?? error.message)
 }
