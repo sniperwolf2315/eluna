@@ -238,6 +238,24 @@ export function AdminAccountingPage() {
             </div>
 
             <div className="admin-card">
+              <h2>Inversión y gastos</h2>
+              <ul className="accounting-breakdown">
+                <li>
+                  <span>Inversión en mercancía</span>
+                  <strong>{formatPrice(summary.merchandise_investment ?? 0)}</strong>
+                </li>
+                <li>
+                  <span>Total gastos período</span>
+                  <strong>{formatPrice(summary.expenses_total)}</strong>
+                </li>
+              </ul>
+              <p className="muted small">
+                La inversión en mercancía se incluye en los gastos totales y reduce el resultado del
+                período.
+              </p>
+            </div>
+
+            <div className="admin-card">
               <h2>Gastos por tipo</h2>
               {report.expenses_by_type.length === 0 ? (
                 <p className="muted">Sin gastos en el período.</p>
@@ -263,6 +281,7 @@ export function AdminAccountingPage() {
                   value={expenseType}
                   onChange={(e) => setExpenseType(e.target.value as ExpenseType)}
                 >
+                  <option value="inversion_mercancia">Inversión en mercancía</option>
                   <option value="proveedor">Pago proveedor</option>
                   <option value="envio_entrada">Envío (recibir productos)</option>
                   <option value="envio_pedido">Envío (pedidos clientes)</option>

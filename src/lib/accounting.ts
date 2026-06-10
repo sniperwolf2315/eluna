@@ -1,6 +1,11 @@
 import { supabase } from '@/lib/supabase'
 
-export type ExpenseType = 'proveedor' | 'envio_entrada' | 'envio_pedido' | 'otro'
+export type ExpenseType =
+  | 'proveedor'
+  | 'envio_entrada'
+  | 'envio_pedido'
+  | 'inversion_mercancia'
+  | 'otro'
 export type AccountingGroupBy = 'day' | 'week' | 'month'
 
 export interface AccountingSummary {
@@ -8,6 +13,7 @@ export interface AccountingSummary {
   retail_cash: number
   customer_payments: number
   vendor_payments: number
+  merchandise_investment?: number
   expenses_total: number
   customer_debt: number
   vendor_debt: number
@@ -48,6 +54,8 @@ export function expenseTypeLabel(type: ExpenseType): string {
       return 'Envío (recibir productos)'
     case 'envio_pedido':
       return 'Envío (pedidos clientes)'
+    case 'inversion_mercancia':
+      return 'Inversión en mercancía'
     case 'otro':
       return 'Otro gasto'
   }

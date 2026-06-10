@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   buildCategoryTree,
   findCategoryBySlug,
@@ -13,29 +13,14 @@ interface NavbarScrollStripProps {
   ariaLabel: string
   fadeColor: string
   scrollToActiveKey?: string | null
-  autoCarousel?: boolean
   children: ReactNode
 }
 
-function prefersReducedMotion() {
-  return (
-    typeof window !== 'undefined' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  )
-}
-
-function measureStripContentWidth(container: HTMLElement): number {
-  const items = container.querySelectorAll<HTMLElement>('.category-navbar-item, .filter-clear')
-  if (items.length === 0) return container.scrollWidth
-
-  const styles = getComputedStyle(container)
-  const gap = Number.parseFloat(styles.gap || styles.columnGap || '0') || 4
-  let total = 0
-  items.forEach((item, index) => {
-    total += item.offsetWidth
-    if (index > 0) total += gap
-  })
-  return total
+interface DragState {
+  pointerId: number
+  startX: number
+  startScroll: number
+  moved: boolean
 }
 
 function NavbarScrollStrip({
@@ -43,37 +28,18 @@ function NavbarScrollStrip({
   ariaLabel,
   fadeColor,
   scrollToActiveKey,
-  autoCarousel = false,
   children,
 }: NavbarScrollStripProps) {
   const viewportRef = useRef<HTMLDivElement>(null)
-  const setRef = useRef<HTMLDivElement>(null)
+  const dragRef = useRef<DragState | null>(null)
+  const suppressClickRef = useRef(false)
   const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(false)
-  const [carouselActive, setCarouselActive] = useState(false)
-  const [paused, setPaused] = useState(false)
-  const [marqueeDuration, setMarqueeDuration] = useState('48s')
+  const [isDragging, setIsDragging] = useState(false)
 
   const measure = useCallback(() => {
     const viewport = viewportRef.current
     if (!viewport) return
-
-    const set =
-      setRef.current ??
-      viewport.querySelector<HTMLElement>('.category-navbar-carousel-set')
-    const contentWidth = set
-      ? measureStripContentWidth(set)
-      : measureStripContentWidth(viewport)
-    const overflow = contentWidth > viewport.clientWidth + 2
-    const useCarousel = overflow && autoCarousel && !prefersReducedMotion()
-    setCarouselActive(useCarousel)
-
-    if (useCarousel && set) {
-      setMarqueeDuration(`${Math.max(set.scrollWidth / 18, 24)}s`)
-      setCanScrollLeft(true)
-      setCanScrollRight(true)
-      return
-    }
 
     const maxScroll = viewport.scrollWidth - viewport.clientWidth
     if (maxScroll <= 2) {
@@ -83,7 +49,7 @@ function NavbarScrollStrip({
     }
     setCanScrollLeft(viewport.scrollLeft > 4)
     setCanScrollRight(viewport.scrollLeft < maxScroll - 4)
-  }, [autoCarousel])
+  }, [])
 
   useEffect(() => {
     const viewport = viewportRef.current
@@ -96,45 +62,92 @@ function NavbarScrollStrip({
     viewport.addEventListener('scroll', runMeasure, { passive: true })
     const observer = new ResizeObserver(runMeasure)
     observer.observe(viewport)
-    const setEl = setRef.current ?? viewport.querySelector('.category-navbar-carousel-set')
-    if (setEl) observer.observe(setEl)
 
     return () => {
       cancelAnimationFrame(raf)
       viewport.removeEventListener('scroll', runMeasure)
       observer.disconnect()
     }
-  }, [measure, children, carouselActive])
+  }, [measure, children])
 
   useEffect(() => {
-    if (!carouselActive) return
-    const clone = viewportRef.current?.querySelector('.category-navbar-carousel-set--clone')
-    clone?.querySelectorAll('a, button').forEach((el) => el.setAttribute('tabindex', '-1'))
-  }, [carouselActive, children])
-
-  useEffect(() => {
-    if (!scrollToActiveKey || carouselActive) return
+    if (!scrollToActiveKey) return
     const viewport = viewportRef.current
     if (!viewport) return
     const activeEl = viewport.querySelector<HTMLElement>('.category-navbar-item.active')
     activeEl?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' })
     const timer = window.setTimeout(measure, 320)
     return () => window.clearTimeout(timer)
-  }, [scrollToActiveKey, carouselActive, measure])
+  }, [scrollToActiveKey, measure])
 
-  useEffect(() => {
-    if (!scrollToActiveKey || !carouselActive) return
-    setPaused(true)
-    const timer = window.setTimeout(() => setPaused(false), 4500)
-    return () => window.clearTimeout(timer)
-  }, [scrollToActiveKey, carouselActive])
+  function scrollStep(direction: -1 | 1) {
+    const viewport = viewportRef.current
+    if (!viewport) return
+    const step = Math.max(viewport.clientWidth * 0.65, 160)
+    viewport.scrollBy({ left: direction * step, behavior: 'smooth' })
+  }
+
+  function endDrag(pointerId: number) {
+    const viewport = viewportRef.current
+    if (viewport?.hasPointerCapture(pointerId)) {
+      viewport.releasePointerCapture(pointerId)
+    }
+    dragRef.current = null
+    setIsDragging(false)
+  }
+
+  function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0 || e.pointerType === 'touch') return
+    const viewport = viewportRef.current
+    if (!viewport) return
+
+    suppressClickRef.current = false
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startScroll: viewport.scrollLeft,
+      moved: false,
+    }
+    setIsDragging(true)
+    viewport.setPointerCapture(e.pointerId)
+  }
+
+  function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const drag = dragRef.current
+    const viewport = viewportRef.current
+    if (!drag || !viewport || drag.pointerId !== e.pointerId) return
+
+    const delta = e.clientX - drag.startX
+    if (Math.abs(delta) > 4) {
+      drag.moved = true
+      suppressClickRef.current = true
+    }
+    viewport.scrollLeft = drag.startScroll - delta
+  }
+
+  function handlePointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    if (dragRef.current?.pointerId !== e.pointerId) return
+    endDrag(e.pointerId)
+  }
+
+  function handleClickCapture(e: React.MouseEvent<HTMLDivElement>) {
+    if (!suppressClickRef.current) return
+    e.preventDefault()
+    e.stopPropagation()
+    suppressClickRef.current = false
+  }
 
   const wrapClass = [
     'category-navbar-scroll',
-    carouselActive ? 'is-carousel' : '',
-    paused ? 'is-paused' : '',
     canScrollLeft ? 'can-scroll-left' : '',
     canScrollRight ? 'can-scroll-right' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
+  const trackClass = [
+    trackClassName,
+    isDragging ? 'is-dragging' : '',
   ]
     .filter(Boolean)
     .join(' ')
@@ -143,41 +156,40 @@ function NavbarScrollStrip({
     <div
       className={wrapClass}
       style={{ '--navbar-fade': fadeColor } as React.CSSProperties}
-      onTouchStart={() => setPaused(true)}
-      onTouchEnd={() => {
-        window.setTimeout(() => setPaused(false), 3500)
-      }}
     >
+      {canScrollLeft && (
+        <button
+          type="button"
+          className="category-navbar-scroll-btn category-navbar-scroll-btn--prev"
+          aria-label="Desplazar categorías a la izquierda"
+          onClick={() => scrollStep(-1)}
+        >
+          <span aria-hidden>‹</span>
+        </button>
+      )}
       <div
         ref={viewportRef}
-        className={`${trackClassName}${carouselActive ? ' category-navbar-carousel-viewport' : ''}`}
-        role={carouselActive ? undefined : 'tablist'}
-        aria-label={carouselActive ? undefined : ariaLabel}
+        className={trackClass}
+        role="tablist"
+        aria-label={ariaLabel}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onClickCapture={handleClickCapture}
       >
-        {carouselActive ? (
-          <div
-            className="category-navbar-carousel-track"
-            style={{ '--marquee-duration': marqueeDuration } as React.CSSProperties}
-          >
-            <div
-              ref={setRef}
-              className="category-navbar-carousel-set"
-              role="tablist"
-              aria-label={ariaLabel}
-            >
-              {children}
-            </div>
-            <div
-              className="category-navbar-carousel-set category-navbar-carousel-set--clone"
-              aria-hidden="true"
-            >
-              {children}
-            </div>
-          </div>
-        ) : (
-          children
-        )}
+        {children}
       </div>
+      {canScrollRight && (
+        <button
+          type="button"
+          className="category-navbar-scroll-btn category-navbar-scroll-btn--next"
+          aria-label="Desplazar categorías a la derecha"
+          onClick={() => scrollStep(1)}
+        >
+          <span aria-hidden>›</span>
+        </button>
+      )}
     </div>
   )
 }
@@ -188,8 +200,8 @@ interface CategoryTreeNavProps {
   linkMode?: boolean
   basePath?: string
   showSpecials?: boolean
-  /** chips = pastillas; bar = franja horizontal tipo nav (header) */
-  variant?: 'chips' | 'bar'
+  /** chips = pastillas; bar = franja horizontal; select = desplegables */
+  variant?: 'chips' | 'bar' | 'select'
   /** Puntero dentro de la barra (solo variant bar): muestra subcategorías */
   navbarHovered?: boolean
 }
@@ -202,6 +214,7 @@ export function CategoryTreeNav({
   variant = 'chips',
   navbarHovered = false,
 }: CategoryTreeNavProps) {
+  const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const active = params.get('categoria')
   const { roots } = useMemo(() => buildCategoryTree(categories), [categories])
@@ -244,6 +257,110 @@ export function CategoryTreeNav({
       window.removeEventListener('pointermove', onPointerMove)
     }
   }, [variant, active, categories])
+
+  function applyCategory(slug: string | null) {
+    if (linkMode) {
+      navigate(slug ? `${basePath}?categoria=${slug}` : basePath)
+      return
+    }
+    const next = new URLSearchParams(params)
+    if (slug) next.set('categoria', slug)
+    else next.delete('categoria')
+    setParams(next)
+  }
+
+  if (variant === 'select') {
+    const activeCat = active ? findCategoryBySlug(categories, active) : undefined
+    const isSpecial =
+      active === OFFERS_CATEGORY_SLUG || active === NOVELTIES_CATEGORY_SLUG
+    const parentCat = isSpecial
+      ? undefined
+      : activeCat?.parent_id
+        ? categories.find((c) => c.id === activeCat.parent_id)
+        : activeCat && getChildren(categories, activeCat.id).length > 0
+          ? activeCat
+          : activeCat
+
+    const categoryValue =
+      !active || !activeCat
+        ? ''
+        : active === OFFERS_CATEGORY_SLUG
+          ? OFFERS_CATEGORY_SLUG
+          : active === NOVELTIES_CATEGORY_SLUG
+            ? NOVELTIES_CATEGORY_SLUG
+            : parentCat?.slug ?? activeCat.slug
+
+    const subcategories =
+      parentCat && !isSpecial ? getChildren(categories, parentCat.id) : []
+    const showSubSelect = subcategories.length > 0
+    const subValue =
+      activeCat?.parent_id && parentCat && active && active !== parentCat.slug
+        ? active
+        : ''
+
+    return (
+      <div className="category-tree-nav category-tree-nav--select">
+        <label className="category-select-wrap">
+          <span className="sr-only">Categoría</span>
+          <select
+            className="category-select"
+            value={categoryValue}
+            aria-label="Categoría"
+            onChange={(e) => {
+              const value = e.target.value
+              applyCategory(value || null)
+            }}
+          >
+            {!linkMode && <option value="">Todas las categorías</option>}
+            {linkMode && <option value="">Explorar todo</option>}
+            {showSpecials && (
+              <>
+                <option value={OFFERS_CATEGORY_SLUG}>Ofertas</option>
+                <option value={NOVELTIES_CATEGORY_SLUG}>Novedades</option>
+              </>
+            )}
+            {roots.map((parent) => (
+              <option key={parent.id} value={parent.slug}>
+                {parent.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {showSubSelect && parentCat && (
+          <label className="category-select-wrap">
+            <span className="sr-only">Subcategoría de {parentCat.name}</span>
+            <select
+              className="category-select category-select--sub"
+              value={subValue}
+              aria-label={`Subcategoría de ${parentCat.name}`}
+              onChange={(e) => {
+                const value = e.target.value
+                applyCategory(value || parentCat.slug)
+              }}
+            >
+              <option value="">Todas en {parentCat.name}</option>
+              {subcategories.map((sub) => (
+                <option key={sub.id} value={sub.slug}>
+                  {sub.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {!linkMode && active && (
+          <button
+            type="button"
+            className="category-select-clear"
+            onClick={() => applyCategory(null)}
+          >
+            Limpiar
+          </button>
+        )}
+      </div>
+    )
+  }
 
   function releaseFocus(el: EventTarget & { blur?: () => void }) {
     if (variant === 'bar') el.blur?.()
@@ -446,7 +563,6 @@ export function CategoryTreeNav({
           ariaLabel="Categorías principales"
           fadeColor="#5c4e42"
           scrollToActiveKey={active}
-          autoCarousel
         >
           {mainTrackContent}
         </NavbarScrollStrip>
