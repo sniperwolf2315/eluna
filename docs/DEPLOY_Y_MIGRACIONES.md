@@ -59,8 +59,14 @@ Tras cada migración aplicada en remoto: actualizar la tabla de estado en [supab
 | `20260617120000_fix_vendor_stock_variant_delete.sql` | Fix variantes + vendor_stock | ✅ | ✅ |
 | `20260618120000_category_parent.sql` | `parent_id`, `sort_order` categorías | ✅ | ✅ |
 | `20260619120000_product_novelty_at.sql` | `novelty_at` sección Novedades | ✅ | ✅ |
+| `20260620120000_add_inversion_mercancia_enum.sql` | Gasto `inversion_mercancia` | ✅ | ✅ |
+| `20260620130000_vendor_custom_charges_and_investment.sql` | Cargo custom vendedor, editar ledger, contabilidad | ✅ | ✅ |
 
 > Actualizar ✅ al aplicar una migración nueva en cada entorno.
+
+### Limpieza de datos de prueba en PROD
+
+Script: `supabase/clear-sales-test-data.sql` — ejecutado en PROD (jun 2026). Tras usarlo, revisar stock manualmente en **Control inventario** / **Productos**.
 
 ## Funcionalidades ligadas a BD recientes
 
@@ -85,15 +91,18 @@ Cambios en `Layout.tsx`, `CategoryTreeNav.tsx`, `PriceSort.tsx`, `index.css`:
 |----------|----------------|
 | **Barra principal** | Ofertas, Novedades y categorías raíz; paleta taupe/crema; hover con mini-tarjeta lunar |
 | **Subcategorías** | Segunda franja solo con hover en la navbar; se ocultan al salir o al hacer scroll |
-| **Carrusel** | Si hay más categorías de las que caben, rotan de derecha a izquierda en bucle (~18 px/s). Pausa al hover, touch o al elegir categoría |
-| **Scroll manual** | Subcategorías y modo sin overflow; degradados en bordes cuando hay más contenido |
-| **Ordenar** | Botón compacto con icono de sort (no select visible); menú desplegable; fija a la derecha de la barra |
+| **Scroll** | Deslizar con el dedo (móvil) o arrastrar con mouse (PC); flechas ‹ › cuando hay contenido oculto |
+| **Ordenar** | Botón compacto con icono de sort; menú desplegable; fijo a la derecha de la barra |
 | **Color** | Filtro por color **quitado** de la navbar (solo queda `?orden=` en URL) |
-| **Catálogo** | `ProductsPage` y secciones en inicio sin toolbar duplicado (`showFilters={false}`) |
 
-Archivos clave: `src/components/Layout.tsx`, `CategoryTreeNav.tsx`, `PriceSort.tsx`, `src/pages/ProductsPage.tsx`, `src/index.css`.
+Archivos clave: `src/components/Layout.tsx`, `CategoryTreeNav.tsx`, `PriceSort.tsx`, `src/index.css`.
 
-`prefers-reduced-motion`: sin carrusel automático; scroll lateral manual.
+### Vendedores y contabilidad (`2026062012*`)
+
+- **Cargo fuera de catálogo:** admin registra monto + motivo → aparece en cartera del vendedor.
+- **Editar movimientos:** admin puede corregir descripción y monto de cargos/asignaciones.
+- **Inversión en mercancía:** tipo de gasto en Contabilidad; suma a gastos del período.
+- RPC: `assign_vendor_custom_charge`, `update_vendor_ledger_entry`, `get_accounting_report` (campo `merchandise_investment`).
 
 ## Verificación post-deploy
 
@@ -107,10 +116,14 @@ En admin: crear/editar categoría, crear/editar producto y comprobar secciones *
 
 En tienda (PROD o local):
 
-1. Navbar: muchas categorías → carrusel lento; pocos ítems → barra estática.
+1. Navbar: deslizar lateralmente; flechas si hay overflow.
 2. Hover en categoría con hijos → subcategorías; salir de la barra → se ocultan.
 3. Botón ordenar (icono) → Menor/Mayor precio / Más recientes; URL `?orden=`.
-4. Clic en categoría activa → subrayado rosa; carrusel pausa unos segundos.
+
+En admin:
+
+1. Vendedores → cargo fuera de catálogo y editar movimientos de cartera.
+2. Contabilidad → registrar inversión en mercancía; ver métrica en resumen.
 
 ## Edge Functions
 
@@ -132,7 +145,8 @@ Ver [ENTORNOS.md](./ENTORNOS.md) y [supabase/functions/README.md](../supabase/fu
 
 | Fecha | Rama / commit | Notas |
 |-------|---------------|-------|
-| 2026-05-26 | `main` `5b9e132` ← `dev` `ab59f75` | Navbar Dafiti-style: carrusel categorías, ordenar compacto, sin filtro color, scroll lateral |
+| 2026-06-10 | `main` `d858e17` ← `dev` `e09d7f1` | Navbar scroll manual + flechas; cargos vendedor; inversión mercancía; limpieza ventas prueba PROD |
+| 2026-05-26 | `main` `5b9e132` ← `dev` `ab59f75` | Navbar Dafiti-style, ordenar compacto, sin filtro color |
 | 2026-05-26 | `main` ← `dev` | Hero, WhatsApp, categorías, fondo lunar, admin categorías, `novelty_at` |
 
 ## Sesión 2026-05-26 — cierre del día

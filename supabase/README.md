@@ -13,6 +13,7 @@
 | **`fix-orders-admin.sql`** | RPC listar/actualizar pedidos para admin. |
 | **`diagnostico-pedidos.sql`** | Consultas rápidas de depuración. |
 | **`clear-orders.sql`** | Borra solo pedidos de prueba (conserva catálogo y admin). |
+| **`clear-sales-test-data.sql`** | Borra ventas online, físicas, vendedores, carteras, gastos y cierres de prueba (conserva catálogo y usuarios). **No restaura stock** descontado. |
 | **`clear-catalog.sql`** | Vacía productos/categorías/proveedores para recargar desde admin. |
 | **`order-inventory.sql`** | Migración incremental (BD antiguas). **Nuevas instalaciones:** solo `schema.sql`. |
 | **`migrations/20260526120000_order_inventory.sql`** | Inventario al pedido; **aplicada** en PROD y DEV. En `schema.sql`. |
@@ -32,6 +33,8 @@
 | **`migrations/20260617120000_fix_vendor_stock_variant_delete.sql`** | Evita duplicados en `vendor_stock` al editar variantes de producto. |
 | **`migrations/20260618120000_category_parent.sql`** | Jerarquía categorías (`parent_id`, `sort_order`). **Aplicada** PROD y DEV. |
 | **`migrations/20260619120000_product_novelty_at.sql`** | `novelty_at` Novedades (10 días tras crear/editar admin). **Aplicada** PROD y DEV. |
+| **`migrations/20260620120000_add_inversion_mercancia_enum.sql`** | Tipo de gasto `inversion_mercancia`. **Aplicada** PROD y DEV. |
+| **`migrations/20260620130000_vendor_custom_charges_and_investment.sql`** | Cargo vendedor fuera de catálogo, editar cartera, reporte inversión mercancía. **Aplicada** PROD y DEV. |
 | **`grant-admin.sql`** | Marca `is_admin = true` por correo (añade el de tu compañero). |
 | **`grant-vendor.sql`** | Marca `is_vendor = true` por correo (ventas físicas). |
 | **`fix-orders-admin.sql`** | Solo si faltan RPC/políticas de admin en una BD vieja (también en `schema.sql`). |
