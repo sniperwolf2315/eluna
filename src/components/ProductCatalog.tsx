@@ -6,6 +6,7 @@ import { fetchCatalogColors, filterProductsByColor, findCatalogColor } from '@/l
 import { fetchCategories } from '@/lib/categories'
 import {
   fetchActiveProducts,
+  fetchCatalogFallbackProducts,
   fetchNewProducts,
   fetchProductsOnSale,
   NOVELTIES_CATEGORY_SLUG,
@@ -26,6 +27,11 @@ interface ProductCatalogProps {
   newArrivalsOnly?: boolean
   /** No renderizar nada si no hay productos (útil en inicio) */
   hideWhenEmpty?: boolean
+  /**
+   * Si la vista (novedades/ofertas) queda vacía, carga productos de una
+   * categoría con stock para que la sección no se vea vacía.
+   */
+  fallbackWhenEmpty?: boolean
   /** Mostrar título del bloque (desactivar si el padre ya tiene encabezado) */
   showTitle?: boolean
 }
@@ -37,6 +43,7 @@ export function ProductCatalog({
   onSaleOnly = false,
   newArrivalsOnly = false,
   hideWhenEmpty = false,
+  fallbackWhenEmpty = false,
   showTitle = true,
 }: ProductCatalogProps) {
   const [params] = useSearchParams()
@@ -50,6 +57,8 @@ export function ProductCatalog({
   const [categories, setCategories] = useState<Category[]>([])
   const [catalogColors, setCatalogColors] = useState<CatalogColor[]>([])
   const [products, setProducts] = useState<Product[]>([])
+  const [fallbackCategory, setFallbackCategory] = useState<Category | null>(null)
+  const [usingFallback, setUsingFallback] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -59,19 +68,49 @@ export function ProductCatalog({
   }, [])
 
   useEffect(() => {
+    let cancelled = false
     setLoading(true)
     setError(null)
-    const load = onSaleOnly
+    setUsingFallback(false)
+    setFallbackCategory(null)
+
+    const wantsSpecial =
+      onSaleOnly ||
+      newArrivalsOnly ||
+      categorySlug === NOVELTIES_CATEGORY_SLUG ||
+      categorySlug === OFFERS_CATEGORY_SLUG
+
+    const load = onSaleOnly || categorySlug === OFFERS_CATEGORY_SLUG
       ? fetchProductsOnSale(sort)
       : newArrivalsOnly || categorySlug === NOVELTIES_CATEGORY_SLUG
         ? fetchNewProducts(NOVELTIES_MAX_DAYS, sort)
         : fetchActiveProducts(categorySlug, sort)
 
     load
-      .then((data) => setProducts(limit ? data.slice(0, limit) : data))
-      .catch(() => setError('Error al cargar el catálogo.'))
-      .finally(() => setLoading(false))
-  }, [categorySlug, sort, limit, onSaleOnly, newArrivalsOnly])
+      .then(async (data) => {
+        if (cancelled) return
+        if (data.length > 0 || !fallbackWhenEmpty || !wantsSpecial) {
+          setProducts(limit ? data.slice(0, limit) : data)
+          return
+        }
+
+        const fallback = await fetchCatalogFallbackProducts(sort, limit)
+        if (cancelled) return
+        setProducts(fallback.products)
+        setFallbackCategory(fallback.category)
+        setUsingFallback(fallback.products.length > 0)
+      })
+      .catch(() => {
+        if (!cancelled) setError('Error al cargar el catálogo.')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [categorySlug, sort, limit, onSaleOnly, newArrivalsOnly, fallbackWhenEmpty])
 
   const activeColor = colorSlug
     ? findCatalogColor(catalogColors, colorSlug)
@@ -100,34 +139,61 @@ export function ProductCatalog({
               ? 'Novedades'
               : title}
         </h1>
-        {(activeCategory || activeColor || isOffersView || isNoveltiesView) && (
+        {(activeCategory || activeColor || isOffersView || isNoveltiesView || usingFallback) && (
           <p className="muted">
-            {isOffersView && !activeCategory && (
+            {usingFallback ? (
               <>
-                Categoría: <strong>Ofertas</strong>
+                {isNoveltiesView
+                  ? `Sin novedades en los últimos ${NOVELTIES_MAX_DAYS} días`
+                  : isOffersView
+                    ? 'Sin ofertas activas por ahora'
+                    : 'Sin resultados'}
+                {' — '}
+                mostrando{' '}
+                <strong>
+                  {fallbackCategory?.name ?? 'catálogo'}
+                </strong>
               </>
-            )}
-            {isNoveltiesView && !activeCategory && (
+            ) : (
               <>
-                Categoría: <strong>Novedades</strong>
-                {' '}
-                <span className="small">(últimos {NOVELTIES_MAX_DAYS} días)</span>
-              </>
-            )}
-            {activeCategory && (
-              <>
-                Categoría: <strong>{activeCategory.name}</strong>
-              </>
-            )}
-            {activeCategory && activeColor && ' · '}
-            {activeColor && (
-              <>
-                Color: <strong>{activeColor.name}</strong>
+                {isOffersView && !activeCategory && (
+                  <>
+                    Categoría: <strong>Ofertas</strong>
+                  </>
+                )}
+                {isNoveltiesView && !activeCategory && (
+                  <>
+                    Categoría: <strong>Novedades</strong>
+                    {' '}
+                    <span className="small">(últimos {NOVELTIES_MAX_DAYS} días)</span>
+                  </>
+                )}
+                {activeCategory && (
+                  <>
+                    Categoría: <strong>{activeCategory.name}</strong>
+                  </>
+                )}
+                {activeCategory && activeColor && ' · '}
+                {activeColor && (
+                  <>
+                    Color: <strong>{activeColor.name}</strong>
+                  </>
+                )}
               </>
             )}
           </p>
         )}
       </div>
+      )}
+
+      {!showTitle && usingFallback && (
+        <p className="muted small catalog-fallback-hint">
+          {isNoveltiesView
+            ? `Sin novedades recientes — te mostramos ${fallbackCategory?.name ?? 'el catálogo'}.`
+            : isOffersView
+              ? `Sin ofertas activas — te mostramos ${fallbackCategory?.name ?? 'el catálogo'}.`
+              : `Te mostramos ${fallbackCategory?.name ?? 'el catálogo'}.`}
+        </p>
       )}
 
       {showFilters && (

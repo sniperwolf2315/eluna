@@ -13,6 +13,11 @@ import {
   type AccountingReport,
   type ExpenseType,
 } from '@/lib/accounting'
+import {
+  fetchVendorLedgerForAccounting,
+  ledgerTypeLabel,
+  type VendorAccountingLedgerEntry,
+} from '@/lib/vendorWallet'
 import type { Supplier } from '@/types/database'
 
 type AccountingTab = 'live' | 'weekly' | 'monthly'
@@ -40,20 +45,25 @@ export function AdminAccountingPage() {
   const [expenseDesc, setExpenseDesc] = useState('')
   const [expenseDate, setExpenseDate] = useState(new Date().toISOString().slice(0, 10))
   const [expenseSupplierId, setExpenseSupplierId] = useState('')
+  const [vendorLedger, setVendorLedger] = useState<VendorAccountingLedgerEntry[]>([])
+  const [vendorLedgerFilter, setVendorLedgerFilter] = useState('')
 
   async function load() {
     setLoading(true)
     setError(null)
     try {
-      const [data, sups] = await Promise.all([
+      const [data, sups, ledger] = await Promise.all([
         fetchAccountingReport({ from, to, groupBy }),
         fetchSuppliers(),
+        fetchVendorLedgerForAccounting({ from, to }),
       ])
       setReport(data)
       setSuppliers(sups.filter((s) => s.is_active))
+      setVendorLedger(ledger)
     } catch (err) {
       setError(formatSupabaseError(err))
       setReport(null)
+      setVendorLedger([])
     } finally {
       setLoading(false)
     }
@@ -98,6 +108,17 @@ export function AdminAccountingPage() {
   }
 
   const summary = report?.summary
+  const filteredVendorLedger = vendorLedgerFilter
+    ? vendorLedger.filter((row) => row.vendor_id === vendorLedgerFilter)
+    : vendorLedger
+  const vendorOptions = Array.from(
+    new Map(
+      vendorLedger.map((row) => [
+        row.vendor_id,
+        { id: row.vendor_id, name: row.vendor_name || row.vendor_email },
+      ])
+    ).values()
+  )
 
   return (
     <div>
@@ -338,6 +359,63 @@ export function AdminAccountingPage() {
               Guardar gasto
             </button>
           </form>
+
+          <h2>Movimientos de vendedores</h2>
+          <p className="muted small">
+            Abonos, asignaciones, ventas y ajustes del período. Así puedes ver de quién es cada
+            movimiento (no solo el total de abonos).
+          </p>
+          <label className="admin-vendor-picker">
+            Filtrar vendedor
+            <select
+              value={vendorLedgerFilter}
+              onChange={(e) => setVendorLedgerFilter(e.target.value)}
+            >
+              <option value="">Todos</option>
+              {vendorOptions.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {filteredVendorLedger.length === 0 ? (
+            <p className="muted">Sin movimientos de vendedores en el período.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Vendedor</th>
+                    <th>Tipo</th>
+                    <th>Descripción</th>
+                    <th>Monto</th>
+                    <th>Saldo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredVendorLedger.map((row) => (
+                    <tr key={row.id}>
+                      <td>{new Date(row.created_at).toLocaleString('es-CO')}</td>
+                      <td>
+                        {row.vendor_name}
+                        <br />
+                        <span className="muted small">{row.vendor_email}</span>
+                      </td>
+                      <td>{ledgerTypeLabel(row.entry_type)}</td>
+                      <td>{row.description ?? '—'}</td>
+                      <td>
+                        {row.amount < 0 ? '−' : '+'}
+                        {formatPrice(Math.abs(row.amount))}
+                      </td>
+                      <td>{formatPrice(row.balance_after)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
           <h2>Últimos gastos</h2>
           {report.recent_expenses.length === 0 ? (
