@@ -31,6 +31,14 @@ import { formatProductInventory, getPrimaryImage, getProductImages } from '@/lib
 import type { CatalogColor } from '@/types/catalogColor'
 import { formatSupabaseError } from '@/lib/supabaseError'
 import type { Product } from '@/types/database'
+import { clearFormDraft, loadFormDraft, saveFormDraft } from '@/lib/formDraft'
+import {
+  BULK_PRODUCTS_TEMPLATE,
+  importBulkProducts,
+  parseBulkProductsCsv,
+} from '@/lib/bulkProducts'
+
+const PRODUCT_FORM_DRAFT_KEY = 'eluna:admin-product-form-draft'
 
 const emptyProduct = {
   name: '',
@@ -68,6 +76,9 @@ export function AdminProductsPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [filterCategory, setFilterCategory] = useState('')
   const [catalogColorsError, setCatalogColorsError] = useState<string | null>(null)
+  const [bulkStatus, setBulkStatus] = useState<string | null>(null)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [draftRestored, setDraftRestored] = useState(false)
 
   const usesSizes = form.sizeScheme !== 'none'
   const usesVariants = usesSizes || useColors
@@ -129,6 +140,37 @@ export function AdminProductsPage() {
   }, [])
 
   useEffect(() => {
+    const draft = loadFormDraft<{
+      form: typeof emptyProduct
+      variantRows: VariantInput[]
+      useColors: boolean
+      colorOptions: string[]
+      showForm: boolean
+      editingId: string | null
+    }>(PRODUCT_FORM_DRAFT_KEY)
+    if (!draft?.showForm) return
+    setForm({ ...emptyProduct, ...draft.form })
+    setVariantRows(draft.variantRows ?? [])
+    setUseColors(Boolean(draft.useColors))
+    setColorOptions(draft.colorOptions ?? [])
+    setEditingId(draft.editingId)
+    setShowForm(true)
+    setDraftRestored(true)
+  }, [])
+
+  useEffect(() => {
+    if (!showForm) return
+    saveFormDraft(PRODUCT_FORM_DRAFT_KEY, {
+      form,
+      variantRows,
+      useColors,
+      colorOptions,
+      showForm,
+      editingId,
+    })
+  }, [form, variantRows, useColors, colorOptions, showForm, editingId])
+
+  useEffect(() => {
     if (showForm && categories.length > 0 && !form.categoryId) {
       setForm((f) => ({ ...f, categoryId: defaultCategoryId(categories) }))
     }
@@ -152,6 +194,8 @@ export function AdminProductsPage() {
     })
     setShowForm(false)
     setFormError(null)
+    setDraftRestored(false)
+    clearFormDraft(PRODUCT_FORM_DRAFT_KEY)
   }
 
   function startEdit(p: Product) {
@@ -391,6 +435,56 @@ export function AdminProductsPage() {
     ? products.filter((p) => p.category_id === filterCategory)
     : products
 
+  async function handleBulkFile(file: File | null) {
+    if (!file) return
+    setBulkStatus(null)
+    setBulkBusy(true)
+    try {
+      const text = await file.text()
+      const defaultCategoryId = categories[0]?.id
+      if (!defaultCategoryId) {
+        setBulkStatus('Crea al menos una categoría antes de importar.')
+        return
+      }
+      const parsed = parseBulkProductsCsv(text, { categoryId: defaultCategoryId })
+      if (parsed.rows.length === 0) {
+        setBulkStatus(
+          parsed.errors[0] ?? 'No se encontraron filas válidas en el CSV.'
+        )
+        return
+      }
+      const result = await importBulkProducts(parsed.rows)
+      const parts = [
+        `Creados: ${result.created}.`,
+        parsed.errors.length ? `Avisos de parseo: ${parsed.errors.length}.` : null,
+        result.failed.length
+          ? `Fallidos: ${result.failed.length} (${result.failed
+              .slice(0, 3)
+              .map((f) => f.name)
+              .join(', ')}${result.failed.length > 3 ? '…' : ''}).`
+          : null,
+      ].filter(Boolean)
+      setBulkStatus(parts.join(' '))
+      await load()
+    } catch (err) {
+      setBulkStatus(formatSupabaseError(err))
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
+  function downloadBulkTemplate() {
+    const blob = new Blob([BULK_PRODUCTS_TEMPLATE], {
+      type: 'text/csv;charset=utf-8',
+    })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'eluna-productos-plantilla.csv'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   const editingProduct = editingId
     ? products.find((p) => p.id === editingId)
     : null
@@ -458,9 +552,44 @@ export function AdminProductsPage() {
         </div>
       )}
 
+      {categories.length > 0 && (
+        <div className="admin-card admin-bulk-upload">
+          <h2>Carga masiva (CSV)</h2>
+          <p className="muted small">
+            Importa varios productos a la vez. Si no indicas <code>category_id</code>, se usa la
+            primera categoría. Descarga la plantilla para ver el formato.
+          </p>
+          <div className="form-actions">
+            <button type="button" className="btn btn-ghost" onClick={downloadBulkTemplate}>
+              Descargar plantilla
+            </button>
+            <label className="btn btn-primary">
+              {bulkBusy ? 'Importando…' : 'Subir CSV'}
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                hidden
+                disabled={bulkBusy}
+                onChange={(e) => {
+                  const file = e.target.files?.[0] ?? null
+                  void handleBulkFile(file)
+                  e.target.value = ''
+                }}
+              />
+            </label>
+          </div>
+          {bulkStatus && <p className="muted small">{bulkStatus}</p>}
+        </div>
+      )}
+
       {showForm && categories.length > 0 && (
         <form className="form admin-form admin-form-wide" onSubmit={handleSubmit}>
           <h2>{editingId ? 'Editar producto' : 'Nuevo producto'}</h2>
+          {draftRestored && (
+            <p className="muted small">
+              Se restauró un borrador de esta sesión (no se pierde al cambiar de página).
+            </p>
+          )}
 
           <label>
             Categoría *

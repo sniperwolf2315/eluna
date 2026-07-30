@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase'
 import { isProductOnSale } from '@/lib/pricing'
 import { productUsesColors, variantOptionLabel } from '@/lib/variants'
 import type { ProductSort } from '@/types/catalog'
-import type { Product, ProductImage } from '@/types/database'
+import type { Category, Product, ProductImage } from '@/types/database'
 
 /** Slug virtual para filtrar productos en oferta (no es categoría en BD). */
 export const OFFERS_CATEGORY_SLUG = 'ofertas'
@@ -152,6 +152,44 @@ export async function fetchNewProducts(
   return sort === 'recientes'
     ? withStock
     : sortProducts(withStock, sort)
+}
+
+export interface CatalogFallbackResult {
+  products: Product[]
+  /** Categoría usada como respaldo; null = catálogo general */
+  category: Category | null
+  source: 'category' | 'catalog'
+}
+
+/**
+ * Cuando no hay novedades/ofertas, muestra productos de la primera categoría
+ * con stock, o el catálogo activo completo.
+ */
+export async function fetchCatalogFallbackProducts(
+  sort: ProductSort = 'recientes',
+  limit?: number
+): Promise<CatalogFallbackResult> {
+  const categories = await fetchCategories()
+  for (const cat of categories) {
+    const products = await fetchActiveProducts(cat.slug, sort)
+    const withStock = products.filter((p) => getAvailableStock(p) > 0)
+    if (withStock.length > 0) {
+      return {
+        products: limit ? withStock.slice(0, limit) : withStock,
+        category: cat,
+        source: 'category',
+      }
+    }
+  }
+
+  const all = (await fetchActiveProducts(null, sort)).filter(
+    (p) => getAvailableStock(p) > 0
+  )
+  return {
+    products: limit ? all.slice(0, limit) : all,
+    category: null,
+    source: 'catalog',
+  }
 }
 
 export async function fetchProductsOnSale(

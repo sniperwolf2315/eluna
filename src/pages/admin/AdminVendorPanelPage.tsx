@@ -15,7 +15,9 @@ import {
   fetchVendorStock,
   fetchVendorsForAdmin,
   fetchVendorWallet,
+  filterLedgerByDay,
   ledgerTypeLabel,
+  printVendorBalanceInvoice,
   recordVendorPayment,
   updateVendorCreditLimit,
   updateVendorLedgerEntry,
@@ -65,6 +67,8 @@ export function AdminVendorPanelPage() {
   const [editingEntry, setEditingEntry] = useState<VendorLedgerEntry | null>(null)
   const [editAmount, setEditAmount] = useState('')
   const [editDescription, setEditDescription] = useState('')
+  const [ledgerDay, setLedgerDay] = useState(() => new Date().toISOString().slice(0, 10))
+  const [ledgerDayFilter, setLedgerDayFilter] = useState(false)
 
   const selectedProduct = products.find((p) => p.id === assignProductId)
   const variantOptions = selectedProduct?.product_variants?.filter((v) => v.stock >= 0) ?? []
@@ -323,6 +327,30 @@ export function AdminVendorPanelPage() {
   }
 
   const account = wallet?.account
+  const selectedVendor = vendors.find((v) => v.vendor_id === vendorId)
+  const ledgerEntries = wallet?.ledger ?? []
+  const visibleLedger = ledgerDayFilter
+    ? filterLedgerByDay(ledgerEntries, ledgerDay)
+    : ledgerEntries
+
+  function handlePrintInvoice() {
+    if (!wallet || !selectedVendor) return
+    setError(null)
+    try {
+      printVendorBalanceInvoice({
+        vendorName:
+          wallet.account.vendor_name ||
+          selectedVendor.full_name ||
+          selectedVendor.email,
+        vendorEmail: wallet.account.vendor_email || selectedVendor.email,
+        account: wallet.account,
+        stock,
+        ledger: ledgerEntries,
+      })
+    } catch (err) {
+      setError(formatSupabaseError(err))
+    }
+  }
 
   return (
     <div>
@@ -411,6 +439,16 @@ export function AdminVendorPanelPage() {
           {account && (
             <div className="admin-card admin-wallet-summary">
               <div>
+                <p className="muted small">Vendedor</p>
+                <strong>
+                  {account.vendor_name ||
+                    selectedVendor?.full_name ||
+                    selectedVendor?.email ||
+                    '—'}
+                </strong>
+                <p className="muted small">{account.vendor_email || selectedVendor?.email}</p>
+              </div>
+              <div>
                 <p className="muted small">Saldo pendiente</p>
                 <p className="admin-wallet-balance">{formatPrice(account.balance_owed)}</p>
               </div>
@@ -424,6 +462,11 @@ export function AdminVendorPanelPage() {
                   <strong>{formatPrice(account.credit_limit)}</strong>
                 </div>
               )}
+              <div>
+                <button type="button" className="btn btn-ghost" onClick={handlePrintInvoice}>
+                  Generar factura / estado de cuenta
+                </button>
+              </div>
             </div>
           )}
 
@@ -596,8 +639,31 @@ export function AdminVendorPanelPage() {
           )}
 
           <h2>Historial de cartera</h2>
-          {!wallet || wallet.ledger.length === 0 ? (
-            <p className="muted">Sin movimientos.</p>
+          <div className="form-row admin-ledger-day-filter">
+            <label className="checkbox-inline">
+              <input
+                type="checkbox"
+                checked={ledgerDayFilter}
+                onChange={(e) => setLedgerDayFilter(e.target.checked)}
+              />
+              Solo movimientos del día
+            </label>
+            <label>
+              Día
+              <input
+                type="date"
+                value={ledgerDay}
+                onChange={(e) => setLedgerDay(e.target.value)}
+                disabled={!ledgerDayFilter}
+              />
+            </label>
+          </div>
+          {!wallet || visibleLedger.length === 0 ? (
+            <p className="muted">
+              {ledgerDayFilter
+                ? 'Sin movimientos en ese día para este vendedor.'
+                : 'Sin movimientos.'}
+            </p>
           ) : (
             <div className="table-wrap">
               <table className="table">
@@ -612,7 +678,7 @@ export function AdminVendorPanelPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {wallet.ledger.map((entry) => (
+                  {visibleLedger.map((entry) => (
                     <tr key={entry.id}>
                       <td>{new Date(entry.created_at).toLocaleString('es-CO')}</td>
                       <td>{ledgerTypeLabel(entry.entry_type)}</td>

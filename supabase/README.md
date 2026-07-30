@@ -35,6 +35,7 @@
 | **`migrations/20260619120000_product_novelty_at.sql`** | `novelty_at` Novedades (10 días tras crear/editar admin). **Aplicada** PROD y DEV. |
 | **`migrations/20260620120000_add_inversion_mercancia_enum.sql`** | Tipo de gasto `inversion_mercancia`. **Aplicada** PROD y DEV. |
 | **`migrations/20260620130000_vendor_custom_charges_and_investment.sql`** | Cargo vendedor fuera de catálogo, editar cartera, reporte inversión mercancía. **Aplicada** PROD y DEV. |
+| **`migrations/20260730140000_fix_admin_vendor_id_resolution.sql`** | Preferir `p_vendor_id` si admin selecciona vendedor (fix dual-rol); RPC contabilidad de ledger. **Aplicada** PROD (`eluna`). |
 | **`grant-admin.sql`** | Marca `is_admin = true` por correo (añade el de tu compañero). |
 | **`grant-vendor.sql`** | Marca `is_vendor = true` por correo (ventas físicas). |
 | **`fix-orders-admin.sql`** | Solo si faltan RPC/políticas de admin en una BD vieja (también en `schema.sql`). |

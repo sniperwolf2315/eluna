@@ -388,11 +388,10 @@ export function CategoryTreeNav({
     return `${base} ${extra} ${isActive ? 'active' : ''}`.trim()
   }
 
+  // Mantener submenú abierto tras clic (touch / PCs sin hover estable).
   const subParentId =
     variant === 'bar'
-      ? navbarHovered
-        ? expandedParentId ?? impliedParentId
-        : null
+      ? expandedParentId ?? (navbarHovered ? impliedParentId : null)
       : expandedParentId
 
   const expandedParent = subParentId
@@ -494,18 +493,18 @@ export function CategoryTreeNav({
 
           if (linkMode) {
             return (
-              <button
+              <Link
                 key={parent.id}
-                type="button"
-                className={`${chipClass(active === parent.slug)}${isExpanded ? ' is-expanded' : ''}`}
+                to={`${basePath}?categoria=${parent.slug}`}
+                className={`${chipClass(isParentActive)}${isExpanded ? ' is-expanded' : ''}`}
                 aria-expanded={isExpanded}
                 onClick={(e) => {
-                  toggleParent(parent)
+                  if (children.length > 0) toggleParent(parent)
                   releaseFocus(e.currentTarget)
                 }}
               >
                 {parent.name}
-              </button>
+              </Link>
             )
           }
 

@@ -418,6 +418,9 @@ code {
   max-width: 100%;
   object-fit: contain;
   object-position: center top;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 .hero-overlay {
@@ -446,12 +449,13 @@ code {
 .hero--welcome .hero-overlay {
   position: absolute;
   inset: 0;
+  pointer-events: none;
 }
 
 .hero--welcome .hero-content {
   position: absolute;
   inset: auto 0 0;
-  z-index: 2;
+  z-index: 3;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -467,6 +471,7 @@ code {
   border-radius: 0;
   box-shadow: none;
   backdrop-filter: none;
+  pointer-events: none;
 }
 
 .hero--welcome .hero-message {
@@ -495,11 +500,23 @@ code {
 }
 
 .hero--welcome .hero-cta {
+  position: relative;
+  z-index: 4;
   margin-top: clamp(0.15rem, 0.5vw, 0.35rem);
   min-width: clamp(12rem, 18vw, 15rem);
   padding: clamp(0.65rem, 1vw, 0.85rem) clamp(1.25rem, 2vw, 1.75rem);
   font-size: clamp(0.95rem, 0.6vw + 0.75rem, 1.1rem);
   box-shadow: 0 4px 16px rgba(92, 78, 66, 0.22);
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.section-header-inline a {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+  touch-action: manipulation;
 }
 
 .hero h1 {
@@ -2839,6 +2856,27 @@ code {
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 1rem;
   margin-bottom: 1.5rem;
+}
+
+.admin-ledger-day-filter {
+  align-items: end;
+  margin-bottom: 0.75rem;
+  gap: 1rem;
+}
+
+.admin-bulk-upload {
+  margin-bottom: 1.25rem;
+}
+
+.admin-bulk-upload .form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.catalog-fallback-hint {
+  margin: 0 0 0.75rem;
 }
 
 .admin-vendor-picker {

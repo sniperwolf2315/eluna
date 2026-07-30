@@ -61,6 +61,7 @@ Tras cada migración aplicada en remoto: actualizar la tabla de estado en [supab
 | `20260619120000_product_novelty_at.sql` | `novelty_at` sección Novedades | ✅ | ✅ |
 | `20260620120000_add_inversion_mercancia_enum.sql` | Gasto `inversion_mercancia` | ✅ | ✅ |
 | `20260620130000_vendor_custom_charges_and_investment.sql` | Cargo custom vendedor, editar ledger, contabilidad | ✅ | ✅ |
+| `20260730140000_fix_admin_vendor_id_resolution.sql` | Fix admin+vendedor: cartera/stock del vendedor seleccionado; movimientos en contabilidad | ⏸ (proyecto inactivo) | ✅ |
 
 > Actualizar ✅ al aplicar una migración nueva en cada entorno.
 
