@@ -97,6 +97,7 @@ function NavbarScrollStrip({
   }
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    // Solo mouse: en touch el scroll nativo maneja el deslizamiento.
     if (e.button !== 0 || e.pointerType === 'touch') return
     const viewport = viewportRef.current
     if (!viewport) return
@@ -108,8 +109,8 @@ function NavbarScrollStrip({
       startScroll: viewport.scrollLeft,
       moved: false,
     }
-    setIsDragging(true)
-    viewport.setPointerCapture(e.pointerId)
+    // No marcar is-dragging ni capturar pointer hasta superar el umbral:
+    // si no, pointer-events:none / capture anulan el clic en Ofertas, etc.
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
@@ -118,9 +119,14 @@ function NavbarScrollStrip({
     if (!drag || !viewport || drag.pointerId !== e.pointerId) return
 
     const delta = e.clientX - drag.startX
-    if (Math.abs(delta) > 4) {
+    if (!drag.moved) {
+      if (Math.abs(delta) <= 6) return
       drag.moved = true
       suppressClickRef.current = true
+      setIsDragging(true)
+      if (!viewport.hasPointerCapture(e.pointerId)) {
+        viewport.setPointerCapture(e.pointerId)
+      }
     }
     viewport.scrollLeft = drag.startScroll - delta
   }
