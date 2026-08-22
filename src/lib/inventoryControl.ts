@@ -1,6 +1,24 @@
 import { supabase } from '@/lib/supabase'
 
-export type InventoryLocation = 'store' | 'vendor'
+export type InventoryLocation = 'store' | 'vendor' | 'external'
+
+export type InventoryMovementKind =
+  | 'traslado'
+  | 'compra'
+  | 'entrada_inicial'
+  | 'venta'
+  | 'entrega_vendedor'
+  | 'devolucion_vendedor'
+  | 'devolucion_cliente'
+  | 'devolucion_proveedor'
+  | 'ajuste_positivo'
+  | 'ajuste_negativo'
+  | 'perdida'
+  | 'dano'
+  | 'obsequio'
+  | 'consumo_interno'
+  | 'reserva'
+  | 'liberacion_reserva'
 
 export interface InventoryVendorStock {
   vendor_id: string
@@ -41,6 +59,8 @@ export interface InventoryMovement {
   created_by_name: string | null
   from_vendor_name: string | null
   to_vendor_name: string | null
+  movement_kind?: InventoryMovementKind
+  unit_cost?: number | null
 }
 
 function transferErrorMessage(err: unknown): string | null {
@@ -68,7 +88,33 @@ export function locationLabel(
   vendorName?: string | null
 ): string {
   if (location === 'store') return 'Tienda virtual'
+  if (location === 'external') return 'Fuera (compra, ajuste o baja)'
   return vendorName ? `Vendedor: ${vendorName}` : 'Vendedor'
+}
+
+export function movementKindLabel(kind?: InventoryMovementKind | null): string {
+  switch (kind) {
+    case 'compra':
+      return 'Compra'
+    case 'entrada_inicial':
+      return 'Entrada inicial'
+    case 'ajuste_positivo':
+      return 'Ajuste (+)'
+    case 'ajuste_negativo':
+      return 'Ajuste (−)'
+    case 'perdida':
+      return 'Pérdida'
+    case 'dano':
+      return 'Daño'
+    case 'obsequio':
+      return 'Obsequio'
+    case 'consumo_interno':
+      return 'Consumo interno'
+    case 'traslado':
+      return 'Traslado'
+    default:
+      return kind ? kind.replace(/_/g, ' ') : 'Movimiento'
+  }
 }
 
 export function movementSummary(m: InventoryMovement): string {
@@ -117,4 +163,58 @@ export async function fetchInventoryMovements(
   })
   if (error) throw error
   return (data ?? []) as InventoryMovement[]
+}
+
+export async function applyInventoryEntry(input: {
+  kind: InventoryMovementKind
+  productId: string
+  variantId: string | null
+  quantity: number
+  location?: 'store' | 'vendor'
+  vendorId?: string | null
+  unitCost?: number | null
+  notes?: string
+}): Promise<string> {
+  const { data, error } = await supabase.rpc('apply_inventory_entry', {
+    p_kind: input.kind,
+    p_product_id: input.productId,
+    p_variant_id: input.variantId,
+    p_quantity: input.quantity,
+    p_location: input.location ?? 'store',
+    p_vendor_id: input.vendorId ?? null,
+    p_unit_cost: input.unitCost ?? null,
+    p_notes: input.notes ?? null,
+  })
+  if (error) throw new Error(transferErrorMessage(error) ?? error.message)
+  return data as string
+}
+
+export interface KardexRow {
+  id: string
+  created_at: string
+  movement_kind: InventoryMovementKind
+  quantity: number
+  from_location: InventoryLocation
+  to_location: InventoryLocation
+  product_name: string
+  size_label: string
+  color_label: string
+  unit_cost: number | null
+  notes: string | null
+  created_by_name: string | null
+  store_delta: number
+}
+
+export async function fetchInventoryKardex(
+  productId: string,
+  variantId: string | null,
+  limit = 200
+): Promise<KardexRow[]> {
+  const { data, error } = await supabase.rpc('get_inventory_kardex', {
+    p_product_id: productId,
+    p_variant_id: variantId,
+    p_limit: limit,
+  })
+  if (error) throw error
+  return (data ?? []) as KardexRow[]
 }

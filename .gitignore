@@ -9,6 +9,13 @@ dist-ssr
 .env
 .env.local
 .env.*.local
+.env.development
+.env.production
+.env.wompi.prod
+.env.wompi.prod.local
+
+# Snapshots locales de rollback (pueden contener datos reales)
+backups/
 
 # Supabase CLI (local)
 supabase/.temp/

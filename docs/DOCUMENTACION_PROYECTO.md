@@ -72,6 +72,7 @@ ELUNA/
 | `/admin/categorias` | Categorías |
 | `/admin/proveedores` | Proveedores (envío por proveedor) |
 | `/admin/usuarios` | Crear usuarios y rol admin |
+| `/admin/configuracion` | Empresa, bodegas, cuentas y medios de pago |
 
 ---
 

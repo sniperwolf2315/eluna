@@ -14,6 +14,12 @@
 | **`diagnostico-pedidos.sql`** | Consultas rápidas de depuración. |
 | **`clear-orders.sql`** | Borra solo pedidos de prueba (conserva catálogo y admin). |
 | **`clear-sales-test-data.sql`** | Borra ventas online, físicas, vendedores, carteras, gastos y cierres de prueba (conserva catálogo y usuarios). **No restaura stock** descontado. |
+| **`reset-inventory-accounting-keep-users.sql`** | Vacía inventario/contabilidad, stock en 0. Conserva usuarios, colores, tallas y catálogo. Crea snapshot `backup_pre_erp_20260822`. |
+| **`wipe-sales-zero-stock-keep-catalog.sql`** | Borra ventas, pone stock en 0. Conserva usuarios, proveedores y catálogo. Snapshot `backup_pre_sales_wipe_20260822`. |
+| **`migrations/20260822160000_erp_foundation.sql`** | Empresa, bodegas, cuentas, medios de pago, consecutivos, auditoría. **No toca colores/tallas ni roles.** Aplicada en PROD. |
+| **`migrations/20260822180000_inventory_external_location.sql`** | Ubicación `external` para entradas/bajas. Aplicada en PROD. |
+| **`migrations/20260822180100_accounting_kpis_inventory_ops.sql`** | KPIs de ventas/proveedores/ganancia + entrada y kardex. Aplicada en PROD. |
+| **`migrations/20260822180200_cash_movements.sql`** | Caja/bancos al registrar gastos. Aplicada en PROD. |
 | **`clear-catalog.sql`** | Vacía productos/categorías/proveedores para recargar desde admin. |
 | **`order-inventory.sql`** | Migración incremental (BD antiguas). **Nuevas instalaciones:** solo `schema.sql`. |
 | **`migrations/20260526120000_order_inventory.sql`** | Inventario al pedido; **aplicada** en PROD y DEV. En `schema.sql`. |

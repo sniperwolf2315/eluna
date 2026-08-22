@@ -11,12 +11,20 @@ export type AccountingGroupBy = 'day' | 'week' | 'month'
 export interface AccountingSummary {
   online_sales: number
   retail_cash: number
+  retail_credit?: number
+  vendor_sales_confirmed?: number
+  sales_total?: number
   customer_payments: number
   vendor_payments: number
+  collections_total?: number
+  supplier_payments?: number
+  operating_expenses?: number
   merchandise_investment?: number
   expenses_total: number
   customer_debt: number
   vendor_debt: number
+  owed_to_me?: number
+  profit_after_costs?: number
 }
 
 export interface AccountingSeriesPoint {
@@ -94,6 +102,12 @@ export async function createBusinessExpense(input: {
   if (error) throw error
 }
 
+export function totalSales(summary: AccountingSummary): number {
+  if (summary.sales_total != null) return summary.sales_total
+  return summary.online_sales + summary.retail_cash + (summary.retail_credit ?? 0) + (summary.vendor_sales_confirmed ?? 0)
+}
+
+/** Recaudos (abonos). No es lo mismo que ventas. */
 export function totalIncome(summary: AccountingSummary): number {
   return (
     summary.online_sales +
@@ -103,8 +117,55 @@ export function totalIncome(summary: AccountingSummary): number {
   )
 }
 
-export function netProfit(summary: AccountingSummary): number {
-  return totalIncome(summary) - summary.expenses_total
+type ExpenseTypeTotal = { expense_type: ExpenseType; total: number }
+
+function sumExpenseTypes(
+  byType: ExpenseTypeTotal[] | undefined,
+  types: ExpenseType[]
+): number | null {
+  if (!byType) return null
+  const wanted = new Set(types)
+  return byType
+    .filter((row) => wanted.has(row.expense_type))
+    .reduce((sum, row) => sum + Number(row.total), 0)
+}
+
+export function supplierPayments(
+  summary: AccountingSummary,
+  byType?: ExpenseTypeTotal[]
+): number {
+  if (summary.supplier_payments != null) return summary.supplier_payments
+  const fromTypes = sumExpenseTypes(byType, ['proveedor', 'inversion_mercancia'])
+  if (fromTypes != null) return fromTypes
+  return summary.merchandise_investment ?? 0
+}
+
+export function operatingExpenses(
+  summary: AccountingSummary,
+  byType?: ExpenseTypeTotal[]
+): number {
+  if (summary.operating_expenses != null) return summary.operating_expenses
+  const fromTypes = sumExpenseTypes(byType, ['envio_entrada', 'envio_pedido', 'otro'])
+  if (fromTypes != null) return fromTypes
+  return Math.max(0, summary.expenses_total - supplierPayments(summary, byType))
+}
+
+export function owedToMe(summary: AccountingSummary): number {
+  if (summary.owed_to_me != null) return summary.owed_to_me
+  return Number(summary.customer_debt ?? 0) + Number(summary.vendor_debt ?? 0)
+}
+
+/** Ventas − pagos a proveedores − gastos del negocio. */
+export function netProfit(
+  summary: AccountingSummary,
+  byType?: ExpenseTypeTotal[]
+): number {
+  if (summary.profit_after_costs != null) return summary.profit_after_costs
+  return (
+    totalSales(summary) -
+    supplierPayments(summary, byType) -
+    operatingExpenses(summary, byType)
+  )
 }
 
 export type ClosureType = 'weekly' | 'monthly'

@@ -8,7 +8,10 @@ import {
   expenseTypeLabel,
   fetchAccountingReport,
   netProfit,
-  totalIncome,
+  operatingExpenses,
+  owedToMe,
+  supplierPayments,
+  totalSales,
   type AccountingGroupBy,
   type AccountingReport,
   type ExpenseType,
@@ -126,7 +129,8 @@ export function AdminAccountingPage() {
         <h1>Contabilidad</h1>
       </div>
       <p className="muted">
-        Vista en vivo, cierres semanales (cada domingo) y cierres mensuales con arrastre de cartera.
+        Ventas, pagos a proveedores, gastos del negocio, lo que te deben y la ganancia después de
+        esos descuentos. Los abonos (plata recibida) no se cuentan como venta nueva.
       </p>
 
       <div className="admin-tabs">
@@ -212,68 +216,123 @@ export function AdminAccountingPage() {
         <>
           <div className="admin-wallet-summary accounting-summary">
             <div>
-              <p className="muted small">Ingresos totales</p>
-              <p className="admin-wallet-balance">{formatPrice(totalIncome(summary))}</p>
+              <p className="muted small">Ventas</p>
+              <p className="admin-wallet-balance">{formatPrice(totalSales(summary))}</p>
             </div>
             <div>
-              <p className="muted small">Gastos</p>
-              <p className="admin-wallet-balance">{formatPrice(summary.expenses_total)}</p>
-            </div>
-            <div>
-              <p className="muted small">Resultado período</p>
-              <p className={`admin-wallet-balance ${netProfit(summary) >= 0 ? 'text-ok' : ''}`}>
-                {formatPrice(netProfit(summary))}
+              <p className="muted small">Pagos a proveedores</p>
+              <p className="admin-wallet-balance">
+                {formatPrice(supplierPayments(summary, report.expenses_by_type))}
               </p>
             </div>
             <div>
-              <p className="muted small">Deuda clientes</p>
-              <strong>{formatPrice(summary.customer_debt)}</strong>
+              <p className="muted small">Gastos del negocio</p>
+              <p className="admin-wallet-balance">
+                {formatPrice(operatingExpenses(summary, report.expenses_by_type))}
+              </p>
             </div>
             <div>
-              <p className="muted small">Deuda vendedores</p>
-              <strong>{formatPrice(summary.vendor_debt)}</strong>
+              <p className="muted small">Me deben</p>
+              <p className="admin-wallet-balance">{formatPrice(owedToMe(summary))}</p>
+            </div>
+            <div>
+              <p className="muted small">Ganancia neta</p>
+              <p
+                className={`admin-wallet-balance ${
+                  netProfit(summary, report.expenses_by_type) >= 0 ? 'text-ok' : ''
+                }`}
+              >
+                {formatPrice(netProfit(summary, report.expenses_by_type))}
+              </p>
             </div>
           </div>
+          <p className="muted small" style={{ marginTop: '-0.75rem', marginBottom: '1.25rem' }}>
+            Ganancia neta = ventas − pagos a proveedores − gastos del negocio. Me deben:{' '}
+            clientes {formatPrice(summary.customer_debt)} + vendedores{' '}
+            {formatPrice(summary.vendor_debt)}. Los abonos de cartera no cuentan como venta nueva.
+          </p>
 
           <div className="admin-vendor-panels">
             <div className="admin-card">
-              <h2>Ingresos del período</h2>
+              <h2>Ventas del período</h2>
               <ul className="accounting-breakdown">
                 <li>
-                  <span>Tienda online (pagado)</span>
+                  <span>Tienda online</span>
                   <strong>{formatPrice(summary.online_sales)}</strong>
                 </li>
                 <li>
-                  <span>Ventas físicas contado</span>
+                  <span>Ventas físicas de contado</span>
                   <strong>{formatPrice(summary.retail_cash)}</strong>
                 </li>
                 <li>
-                  <span>Abonos clientes</span>
+                  <span>Ventas físicas a crédito</span>
+                  <strong>{formatPrice(summary.retail_credit ?? 0)}</strong>
+                </li>
+                <li>
+                  <span>Ventas confirmadas de vendedores</span>
+                  <strong>{formatPrice(summary.vendor_sales_confirmed ?? 0)}</strong>
+                </li>
+                <li>
+                  <span>Total vendido</span>
+                  <strong>{formatPrice(totalSales(summary))}</strong>
+                </li>
+              </ul>
+            </div>
+
+            <div className="admin-card">
+              <h2>Plata recibida (no es venta nueva)</h2>
+              <ul className="accounting-breakdown">
+                <li>
+                  <span>Abonos de clientes</span>
                   <strong>{formatPrice(summary.customer_payments)}</strong>
                 </li>
                 <li>
-                  <span>Abonos vendedores</span>
+                  <span>Abonos de vendedores</span>
                   <strong>{formatPrice(summary.vendor_payments)}</strong>
                 </li>
               </ul>
             </div>
 
             <div className="admin-card">
-              <h2>Inversión y gastos</h2>
+              <h2>Proveedores y gastos</h2>
               <ul className="accounting-breakdown">
                 <li>
-                  <span>Inversión en mercancía</span>
-                  <strong>{formatPrice(summary.merchandise_investment ?? 0)}</strong>
+                  <span>Pagos a proveedores / mercancía</span>
+                  <strong>
+                    {formatPrice(supplierPayments(summary, report.expenses_by_type))}
+                  </strong>
                 </li>
                 <li>
-                  <span>Total gastos período</span>
-                  <strong>{formatPrice(summary.expenses_total)}</strong>
+                  <span>Gastos del negocio</span>
+                  <strong>
+                    {formatPrice(operatingExpenses(summary, report.expenses_by_type))}
+                  </strong>
+                </li>
+                <li>
+                  <span>Ganancia neta</span>
+                  <strong>
+                    {formatPrice(netProfit(summary, report.expenses_by_type))}
+                  </strong>
                 </li>
               </ul>
-              <p className="muted small">
-                La inversión en mercancía se incluye en los gastos totales y reduce el resultado del
-                período.
-              </p>
+            </div>
+
+            <div className="admin-card">
+              <h2>Me deben</h2>
+              <ul className="accounting-breakdown">
+                <li>
+                  <span>Clientes</span>
+                  <strong>{formatPrice(summary.customer_debt)}</strong>
+                </li>
+                <li>
+                  <span>Vendedores</span>
+                  <strong>{formatPrice(summary.vendor_debt)}</strong>
+                </li>
+                <li>
+                  <span>Total</span>
+                  <strong>{formatPrice(owedToMe(summary))}</strong>
+                </li>
+              </ul>
             </div>
 
             <div className="admin-card">

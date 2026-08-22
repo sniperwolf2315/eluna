@@ -33,6 +33,7 @@ export function AdminLayout() {
               <Link to="/admin/categorias">Categorías</Link>
               <Link to="/admin/proveedores">Proveedores</Link>
               <Link to="/admin/usuarios">Usuarios</Link>
+              <Link to="/admin/configuracion">Configuración</Link>
             </>
           )}
           {isVendor && (

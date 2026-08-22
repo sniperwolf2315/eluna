@@ -62,6 +62,10 @@ Tras cada migración aplicada en remoto: actualizar la tabla de estado en [supab
 | `20260620120000_add_inversion_mercancia_enum.sql` | Gasto `inversion_mercancia` | ✅ | ✅ |
 | `20260620130000_vendor_custom_charges_and_investment.sql` | Cargo custom vendedor, editar ledger, contabilidad | ✅ | ✅ |
 | `20260730140000_fix_admin_vendor_id_resolution.sql` | Fix admin+vendedor: cartera/stock del vendedor seleccionado; movimientos en contabilidad | ⏸ (proyecto inactivo) | ✅ |
+| `20260822160000_erp_foundation.sql` | Empresa, bodegas, tesorería, consecutivos, auditoría (sin tocar colores/tallas) | ⏳ | ✅ |
+| `20260822180000_inventory_external_location.sql` | Ubicación `external` para entradas/bajas de inventario | ⏳ | ✅ |
+| `20260822180100_accounting_kpis_inventory_ops.sql` | KPIs ventas/proveedores/ganancia + entrada/kardex | ⏳ | ✅ |
+| `20260822180200_cash_movements.sql` | Movimientos de caja al registrar gastos | ⏳ | ✅ |
 
 > Actualizar ✅ al aplicar una migración nueva en cada entorno.
 

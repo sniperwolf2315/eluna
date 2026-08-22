@@ -170,7 +170,9 @@ export async function updateProduct(
         ? normalizeCop(input.vendorPrice)
         : null
   }
-  if (input.stock !== undefined) payload.stock = input.stock
+  if (input.stock !== undefined && input.sizeScheme !== undefined && input.sizeScheme !== 'none') {
+    payload.stock = 0
+  }
   if (input.categoryId !== undefined) payload.category_id = input.categoryId
   if (input.isActive !== undefined) payload.is_active = input.isActive
   if (input.useColors !== undefined) {
@@ -211,14 +213,17 @@ export async function updateProduct(
   const { error } = await supabase.from('products').update(payload).eq('id', id)
   if (error) throw error
 
-  const variantOptions =
-    input.useColors !== undefined
-      ? { useColors: input.useColors, colorOptions: input.colorOptions }
-      : undefined
+  const variantOptions = {
+    useColors: input.useColors,
+    colorOptions: input.colorOptions,
+    preserveStock: true,
+  }
 
   if (input.sizeScheme !== undefined && input.sizeScheme !== 'none' && input.variants) {
     await saveProductVariants(id, input.sizeScheme, input.variants, variantOptions)
-  } else if (input.sizeScheme === 'none') {
+  } else if (input.sizeScheme === 'none' && input.useColors && input.variants) {
+    await saveProductVariants(id, 'none', input.variants, variantOptions)
+  } else if (input.sizeScheme === 'none' && !input.useColors) {
     await supabase.from('product_variants').delete().eq('product_id', id)
   } else if (input.variants && input.variants.length > 0) {
     const { data: p } = await supabase
@@ -226,10 +231,11 @@ export async function updateProduct(
       .select('size_scheme, use_colors, color_options')
       .eq('id', id)
       .single()
-    if (p?.size_scheme && p.size_scheme !== 'none') {
-      await saveProductVariants(id, p.size_scheme as SizeScheme, input.variants, {
+    if (p && (p.size_scheme !== 'none' || p.use_colors)) {
+      await saveProductVariants(id, (p.size_scheme as SizeScheme) ?? 'none', input.variants, {
         useColors: Boolean(p.use_colors),
         colorOptions: (p.color_options as string[] | null) ?? [],
+        preserveStock: true,
       })
     }
   }
@@ -258,7 +264,7 @@ export async function saveProductVariants(
   productId: string,
   scheme: SizeScheme,
   variants: VariantInput[],
-  options?: { useColors?: boolean; colorOptions?: string[] }
+  options?: { useColors?: boolean; colorOptions?: string[]; preserveStock?: boolean }
 ): Promise<void> {
   const { data: existing, error: fetchError } = await supabase
     .from('product_variants')
@@ -294,9 +300,11 @@ export async function saveProductVariants(
 
     const existingId = existingByKey.get(key)
     if (existingId) {
+      const patch: { stock?: number; sort_order: number } = { sort_order: sortOrder }
+      if (!options?.preserveStock) patch.stock = v.stock
       const { error } = await supabase
         .from('product_variants')
-        .update({ stock: v.stock, sort_order: sortOrder })
+        .update(patch)
         .eq('id', existingId)
       if (error) throw error
     } else {
@@ -304,7 +312,7 @@ export async function saveProductVariants(
         product_id: productId,
         size_label: v.sizeLabel,
         color_label: v.colorLabel,
-        stock: v.stock,
+        stock: options?.preserveStock ? 0 : v.stock,
         sort_order: sortOrder,
       })
       if (error) throw error
