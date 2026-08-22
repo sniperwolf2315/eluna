@@ -13,18 +13,28 @@ Eluna usa **dos proyectos Supabase** y **un frontend** en Cloudflare Pages.
 | **URL tienda** | http://localhost:5173 | https://eluna-7y4.pages.dev |
 | **Wompi** | Llaves `pub_test_` | Llaves `pub_prod_` (cuando actives cobro real) |
 
-## Variables en `.env` (local)
+## Cómo no mezclar DEV y PROD
 
-Apunta **siempre** al entorno con el que estés probando:
+| Archivo | Uso |
+|---------|-----|
+| **`.env.development`** | `npm run dev` → siempre **eluna-dev** |
+| **Cloudflare Pages (Production)** | Push a `main` → siempre **eluna** (PROD) |
+| **`.env.production.local`** | Opcional. Solo si haces `npm run build` en tu PC contra PROD. No se sube a Git. |
+
+No pongas la URL de PROD en `.env` ni en `.env.development`.
+
+Si **eluna-dev** aparece como `INACTIVE`, restaúralo en el dashboard (proyectos Free se pausan por inactividad):
+
+1. Abre [eluna-dev](https://supabase.com/dashboard/project/npqutmlvgyuqjcyhdotu)
+2. Pulsa **Restore project** / **Resume project**
+3. Espera a que el estado sea `ACTIVE_HEALTHY` (1–2 minutos)
 
 ```env
-VITE_SUPABASE_URL=https://npqutmlvgyuqjcyhdotu.supabase.co   # DEV
+# .env.development (local)
+VITE_SUPABASE_URL=https://npqutmlvgyuqjcyhdotu.supabase.co
 VITE_SUPABASE_ANON_KEY=sb_publishable_...
 VITE_WOMPI_PUBLIC_KEY=pub_test_...
-# VITE_BRAND_LOGO_URL=/logo.png   # opcional
 ```
-
-Para probar contra PROD en local (solo con cuidado): cambia URL y anon key a PROD.
 
 ## Cloudflare Pages (frontend)
 

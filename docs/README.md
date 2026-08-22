@@ -7,6 +7,7 @@
 | Documento | Para quién | Contenido |
 |-----------|------------|-----------|
 | **[DOCUMENTACION_PROYECTO.md](./DOCUMENTACION_PROYECTO.md)** | Todo el equipo | Visión general, arquitectura, rutas, BD, pagos, admin, despliegue |
+| **[ADAPTACION_ERP_INVENTARIO.md](./ADAPTACION_ERP_INVENTARIO.md)** | Producto / desarrollo | Cómo se adapta el ERP de inventario/ventas/crédito/contabilidad a Eluna |
 | **[../README.md](../README.md)** | Desarrollo | Instalación rápida, scripts, ramas Git |
 
 ## Entornos y despliegue

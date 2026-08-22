@@ -1,17 +1,25 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { fetchAdminProducts } from '@/lib/admin'
 import { variantOptionLabel } from '@/lib/variants'
 import { formatSupabaseError } from '@/lib/supabaseError'
+import { parseOptionalCop } from '@/lib/format'
 import {
+  applyInventoryEntry,
+  fetchInventoryKardex,
   fetchInventoryMovements,
   fetchInventoryOverview,
+  movementKindLabel,
   movementSummary,
   transferInventory,
   type InventoryLocation,
   type InventoryMovement,
+  type InventoryMovementKind,
   type InventoryOverviewLine,
+  type KardexRow,
 } from '@/lib/inventoryControl'
+import type { Product } from '@/types/database'
 
-type Tab = 'overview' | 'transfer' | 'history'
+type Tab = 'overview' | 'entry' | 'transfer' | 'history' | 'kardex'
 
 function lineKey(line: InventoryOverviewLine): string {
   return `${line.product_id}:${line.variant_id ?? 'base'}`
@@ -53,6 +61,16 @@ export function AdminInventoryControlPage() {
   const [toVendorId, setToVendorId] = useState('')
   const [quantity, setQuantity] = useState('1')
   const [notes, setNotes] = useState('')
+  const [products, setProducts] = useState<Product[]>([])
+  const [entryKind, setEntryKind] = useState<InventoryMovementKind>('entrada_inicial')
+  const [entryProductId, setEntryProductId] = useState('')
+  const [entryVariantId, setEntryVariantId] = useState('')
+  const [entryQty, setEntryQty] = useState('1')
+  const [entryCost, setEntryCost] = useState('')
+  const [entryNotes, setEntryNotes] = useState('')
+  const [kardexProductId, setKardexProductId] = useState('')
+  const [kardexVariantId, setKardexVariantId] = useState('')
+  const [kardexRows, setKardexRows] = useState<KardexRow[]>([])
 
   const selectedLine = overview?.lines.find((l) => lineKey(l) === selectedLineKey) ?? null
 
@@ -79,12 +97,14 @@ export function AdminInventoryControlPage() {
     setLoading(true)
     setError(null)
     try {
-      const [ov, mov] = await Promise.all([
+      const [ov, mov, prods] = await Promise.all([
         fetchInventoryOverview(),
         fetchInventoryMovements(100),
+        fetchAdminProducts(),
       ])
       setOverview(ov)
       setMovements(mov)
+      setProducts(prods.filter((p) => p.is_active))
       if (!selectedLineKey && ov.lines[0]) {
         setSelectedLineKey(lineKey(ov.lines[0]))
       }
@@ -95,6 +115,7 @@ export function AdminInventoryControlPage() {
       setError(formatSupabaseError(err))
       setOverview(null)
       setMovements([])
+      setProducts([])
     } finally {
       setLoading(false)
     }
@@ -150,21 +171,85 @@ export function AdminInventoryControlPage() {
     }
   }
 
+  const entryProduct = products.find((p) => p.id === entryProductId)
+  const kardexProduct = products.find((p) => p.id === kardexProductId)
+
+  async function handleEntry(e: FormEvent) {
+    e.preventDefault()
+    const qty = Number(entryQty)
+    const needsNotes = ['ajuste_negativo', 'perdida', 'dano', 'obsequio', 'consumo_interno'].includes(
+      entryKind
+    )
+    if (!entryProductId || !Number.isFinite(qty) || qty <= 0) {
+      setError('Indica producto y cantidad.')
+      return
+    }
+    if (needsNotes && !entryNotes.trim()) {
+      setError('Indica el motivo del ajuste, pérdida o baja.')
+      return
+    }
+    setSubmitting(true)
+    setError(null)
+    setSuccess(null)
+    try {
+      await applyInventoryEntry({
+        kind: entryKind,
+        productId: entryProductId,
+        variantId: entryVariantId || null,
+        quantity: qty,
+        location: 'store',
+        unitCost: parseOptionalCop(entryCost),
+        notes: entryNotes,
+      })
+      setSuccess('Movimiento de inventario registrado. El stock se actualizó con el movimiento.')
+      setEntryQty('1')
+      setEntryNotes('')
+      await load()
+      setTab('history')
+    } catch (err) {
+      setError(formatSupabaseError(err))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleLoadKardex(e: FormEvent) {
+    e.preventDefault()
+    if (!kardexProductId) {
+      setError('Elige un producto para ver el kardex.')
+      return
+    }
+    setSubmitting(true)
+    setError(null)
+    try {
+      setKardexRows(
+        await fetchInventoryKardex(kardexProductId, kardexVariantId || null)
+      )
+    } catch (err) {
+      setError(formatSupabaseError(err))
+      setKardexRows([])
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   return (
     <div>
       <div className="section-header">
         <h1>Inventario</h1>
       </div>
       <p className="muted">
-        Control unificado de la tienda virtual y el inventario físico de cada vendedor. Los
-        movimientos quedan registrados y son visibles para ti y para los vendedores afectados.
+        Control de existencias por talla y color. El saldo no se edita a mano: entra con compra o
+        entrada inicial, se mueve con traslados y baja con ajustes.
       </p>
 
       <div className="admin-tabs">
         {(
           [
             ['overview', 'Vista general'],
-            ['transfer', 'Mover inventario'],
+            ['entry', 'Entrada / ajuste'],
+            ['transfer', 'Mover a vendedor'],
+            ['kardex', 'Kardex'],
             ['history', 'Historial'],
           ] as const
         ).map(([id, label]) => (
@@ -238,6 +323,188 @@ export function AdminInventoryControlPage() {
             </div>
           )}
         </>
+      )}
+
+      {tab === 'entry' && !loading && (
+        <form className="form admin-form admin-card" onSubmit={handleEntry}>
+          <h2>Entrada o ajuste</h2>
+          <p className="muted small">
+            Usa entrada inicial o compra para cargar mercancía. Ajuste (−), pérdida o daño descuentan
+            stock con evidencia. No cambia tallas ni colores del catálogo.
+          </p>
+          <label>
+            Tipo
+            <select
+              value={entryKind}
+              onChange={(e) => setEntryKind(e.target.value as InventoryMovementKind)}
+            >
+              <option value="entrada_inicial">Entrada inicial</option>
+              <option value="compra">Compra a proveedor</option>
+              <option value="ajuste_positivo">Ajuste sobrante (+)</option>
+              <option value="ajuste_negativo">Ajuste faltante (−)</option>
+              <option value="perdida">Pérdida</option>
+              <option value="dano">Daño / avería</option>
+            </select>
+          </label>
+          <label>
+            Producto
+            <select
+              required
+              value={entryProductId}
+              onChange={(e) => {
+                setEntryProductId(e.target.value)
+                setEntryVariantId('')
+              }}
+            >
+              <option value="">Seleccionar…</option>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {entryProduct && (entryProduct.product_variants?.length ?? 0) > 0 && (
+            <label>
+              Talla / color
+              <select
+                required
+                value={entryVariantId}
+                onChange={(e) => setEntryVariantId(e.target.value)}
+              >
+                <option value="">Seleccionar variante…</option>
+                {entryProduct.product_variants?.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {variantOptionLabel(v)} (stock {v.stock})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label>
+            Cantidad
+            <input
+              type="number"
+              min={1}
+              required
+              value={entryQty}
+              onChange={(e) => setEntryQty(e.target.value)}
+            />
+          </label>
+          <label>
+            Costo unitario (opcional)
+            <input
+              type="number"
+              min={0}
+              value={entryCost}
+              onChange={(e) => setEntryCost(e.target.value)}
+            />
+          </label>
+          <label>
+            Observación
+            <textarea
+              rows={2}
+              value={entryNotes}
+              onChange={(e) => setEntryNotes(e.target.value)}
+              placeholder="Factura proveedor, conteo físico, motivo del ajuste"
+            />
+          </label>
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            {submitting ? 'Guardando…' : 'Registrar movimiento'}
+          </button>
+        </form>
+      )}
+
+      {tab === 'kardex' && !loading && (
+        <form className="form admin-form admin-card" onSubmit={handleLoadKardex}>
+          <h2>Kardex por producto</h2>
+          <label>
+            Producto
+            <select
+              required
+              value={kardexProductId}
+              onChange={(e) => {
+                setKardexProductId(e.target.value)
+                setKardexVariantId('')
+                setKardexRows([])
+              }}
+            >
+              <option value="">Seleccionar…</option>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {kardexProduct && (kardexProduct.product_variants?.length ?? 0) > 0 && (
+            <label>
+              Talla / color
+              <select
+                value={kardexVariantId}
+                onChange={(e) => setKardexVariantId(e.target.value)}
+              >
+                <option value="">Todas / único</option>
+                {kardexProduct.product_variants?.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {variantOptionLabel(v)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            Consultar kardex
+          </button>
+          {kardexRows.length > 0 && (
+            <div className="table-wrap" style={{ marginTop: '1rem' }}>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Tipo</th>
+                    <th>Talla / color</th>
+                    <th>Cant.</th>
+                    <th>Tienda Δ</th>
+                    <th>Saldo tienda</th>
+                    <th>Notas</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(() => {
+                    let running = 0
+                    return kardexRows.map((row) => {
+                      running += row.store_delta
+                      const variant =
+                        row.size_label || row.color_label
+                          ? variantOptionLabel({
+                              size_label: row.size_label,
+                              color_label: row.color_label,
+                            } as { size_label: string; color_label: string })
+                          : 'Único'
+                      return (
+                        <tr key={row.id}>
+                          <td>{new Date(row.created_at).toLocaleString('es-CO')}</td>
+                          <td>{movementKindLabel(row.movement_kind)}</td>
+                          <td>{variant}</td>
+                          <td>{row.quantity}</td>
+                          <td>{row.store_delta > 0 ? `+${row.store_delta}` : row.store_delta}</td>
+                          <td>{running}</td>
+                          <td>{row.notes || '—'}</td>
+                        </tr>
+                      )
+                    })
+                  })()}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {!submitting && kardexProductId && kardexRows.length === 0 && (
+            <p className="muted" style={{ marginTop: '1rem' }}>
+              Sin movimientos para este producto.
+            </p>
+          )}
+        </form>
       )}
 
       {tab === 'transfer' && !loading && overview && (
@@ -395,6 +662,7 @@ export function AdminInventoryControlPage() {
                   <tr>
                     <th>Fecha</th>
                     <th>Producto</th>
+                    <th>Tipo</th>
                     <th>Cant.</th>
                     <th>Movimiento</th>
                     <th>Notas</th>
@@ -413,6 +681,7 @@ export function AdminInventoryControlPage() {
                             color_label: m.color_label,
                           } as { size_label: string; color_label: string })}`}
                       </td>
+                      <td>{movementKindLabel(m.movement_kind)}</td>
                       <td>{m.quantity}</td>
                       <td>{movementSummary(m)}</td>
                       <td>{m.notes || '—'}</td>

@@ -11,6 +11,7 @@ interface ProductVariantEditorProps {
   catalogColors: CatalogColor[]
   variants: VariantInput[]
   onChange: (variants: VariantInput[]) => void
+  lockStock?: boolean
 }
 
 export function ProductVariantEditor({
@@ -20,6 +21,7 @@ export function ProductVariantEditor({
   catalogColors,
   variants,
   onChange,
+  lockStock = false,
 }: ProductVariantEditorProps) {
   const usesSizes = scheme !== 'none'
   const colors = useColors ? colorOptions.filter(Boolean) : ['']
@@ -64,7 +66,10 @@ export function ProductVariantEditor({
   if (useColors && usesSizes) {
     return (
       <fieldset className="size-variant-editor">
-        <legend>Stock por talla y color — marca las combinaciones que vendes</legend>
+        <legend>
+          Stock por talla y color — marca las combinaciones que vendes
+          {lockStock ? ' (cantidades en Control de inventario)' : ''}
+        </legend>
         <div className="variant-matrix-wrap">
           <table className="variant-matrix">
             <thead>
@@ -105,7 +110,7 @@ export function ProductVariantEditor({
                           type="number"
                           min={0}
                           className="variant-matrix-stock"
-                          disabled={!row.enabled}
+                          disabled={!row.enabled || lockStock}
                           value={row.stock}
                           aria-label={`Stock ${size} ${color}`}
                           onChange={(e) =>
@@ -155,7 +160,7 @@ export function ProductVariantEditor({
                   <input
                     type="number"
                     min={0}
-                    disabled={!row.enabled}
+                    disabled={!row.enabled || lockStock}
                     value={row.stock}
                     onChange={(e) =>
                       updateRow('', slug, { stock: Math.max(0, Number(e.target.value)) })
@@ -191,7 +196,7 @@ export function ProductVariantEditor({
                 <input
                   type="number"
                   min={0}
-                  disabled={!row.enabled}
+                  disabled={!row.enabled || lockStock}
                   value={row.stock}
                   onChange={(e) =>
                     updateRow(label, '', { stock: Math.max(0, Number(e.target.value)) })

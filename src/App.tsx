@@ -25,6 +25,7 @@ import { VendorSalesPage } from '@/pages/admin/VendorSalesPage'
 import { VendorWalletPage } from '@/pages/admin/VendorWalletPage'
 import { AdminInventoryControlPage } from '@/pages/admin/AdminInventoryControlPage'
 import { VendorMovementsPage } from '@/pages/admin/VendorMovementsPage'
+import { AdminSettingsPage } from '@/pages/admin/AdminSettingsPage'
 
 export default function App() {
   return (
@@ -111,6 +112,14 @@ export default function App() {
                 element={
                   <RequireAdmin>
                     <AdminUsersPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="configuracion"
+                element={
+                  <RequireAdmin>
+                    <AdminSettingsPage />
                   </RequireAdmin>
                 }
               />

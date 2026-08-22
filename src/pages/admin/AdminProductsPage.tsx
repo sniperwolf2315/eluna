@@ -347,8 +347,8 @@ export function AdminProductsPage() {
       setFormError('Añade al menos un color o desactiva “Varía por color”.')
       return
     }
-    if (usesVariants && !variantRows.some((v) => v.enabled && v.stock > 0)) {
-      setFormError('Activa al menos una talla o color con stock mayor a 0.')
+    if (usesVariants && !variantRows.some((v) => v.enabled)) {
+      setFormError('Activa al menos una talla o color.')
       return
     }
     if (!form.name.trim()) {
@@ -712,14 +712,20 @@ export function AdminProductsPage() {
           <div className="form-row">
             {!usesVariants && (
               <label>
-                Stock *
+                Stock {editingId ? '(solo lectura)' : '*'}
                 <input
                   type="number"
-                  required
+                  required={!editingId}
                   min={0}
+                  readOnly={Boolean(editingId)}
                   value={form.stock}
                   onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
                 />
+                <span className="muted small">
+                  {editingId
+                    ? 'El saldo se cambia en Control de inventario (entrada, compra o ajuste).'
+                    : 'Puedes dejarlo en 0 y cargar unidades después en Control de inventario.'}
+                </span>
               </label>
             )}
           </div>
@@ -817,6 +823,7 @@ export function AdminProductsPage() {
               catalogColors={catalogColors}
               variants={variantRows}
               onChange={setVariantRows}
+              lockStock={Boolean(editingId)}
             />
           )}
 
