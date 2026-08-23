@@ -10,6 +10,7 @@ import {
   updateSupplier,
 } from '@/lib/suppliers'
 import { formatSupabaseError } from '@/lib/supabaseError'
+import { IconButton } from '@/components/IconButton'
 import type { Supplier } from '@/types/database'
 
 const emptySupplier = {
@@ -136,16 +137,15 @@ export function AdminSuppliersPage() {
     <div>
       <div className="section-header">
         <h1>Proveedores</h1>
-        <button
-          type="button"
-          className="btn btn-primary"
+        <IconButton
+          icon={showForm && !editingId ? 'cancel' : 'plus'}
+          variant={showForm && !editingId ? 'ghost' : 'primary'}
+          label={showForm && !editingId ? 'Cancelar' : 'Nuevo proveedor'}
           onClick={() => {
             if (showForm && !editingId) resetForm()
             else openNewForm()
           }}
-        >
-          {showForm && !editingId ? 'Cancelar' : '+ Nuevo proveedor'}
-        </button>
+        />
       </div>
 
       <p className="muted">
@@ -208,12 +208,15 @@ export function AdminSuppliersPage() {
             Activo
           </label>
           <div className="form-actions">
-            <button type="submit" className="btn btn-primary" disabled={submitting || needsMigration}>
-              {submitting ? 'Guardando…' : editingId ? 'Actualizar' : 'Crear'}
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={resetForm}>
-              Cancelar
-            </button>
+            <IconButton
+              type="submit"
+              icon={editingId ? 'save' : 'plus'}
+              variant="primary"
+              label={submitting ? 'Guardando…' : editingId ? 'Actualizar proveedor' : 'Crear proveedor'}
+              busy={submitting}
+              disabled={submitting || needsMigration}
+            />
+            <IconButton icon="cancel" label="Cancelar" onClick={resetForm} />
           </div>
           {formError && <p className="error-text">{formError}</p>}
         </form>
@@ -229,12 +232,13 @@ export function AdminSuppliersPage() {
             {s.phone && <p className="small">{s.phone}</p>}
             {!s.is_active && <span className="tag tag-muted">Inactivo</span>}
             <div className="admin-card-actions">
-              <button type="button" className="btn btn-ghost" onClick={() => startEdit(s)}>
-                Editar
-              </button>
-              <button type="button" className="btn btn-ghost" onClick={() => handleDelete(s.id)}>
-                Eliminar
-              </button>
+              <IconButton icon="edit" label={`Editar ${s.name}`} onClick={() => startEdit(s)} />
+              <IconButton
+                icon="trash"
+                variant="danger"
+                label={`Eliminar ${s.name}`}
+                onClick={() => handleDelete(s.id)}
+              />
             </div>
           </article>
         ))}

@@ -21,6 +21,8 @@ import {
   type RetailSaleLine,
 } from '@/lib/retailSales'
 import { fetchStoreCustomers, recordCustomerPayment, type StoreCustomer } from '@/lib/storeCustomers'
+import { emailResultNote, sendSaleInvoiceEmail } from '@/lib/accountEmails'
+import { getProductDisplayPrice } from '@/lib/pricing'
 import type { Product, ProductVariant } from '@/types/database'
 
 type Tab = 'venta' | 'clientes' | 'historial' | 'vendedores'
@@ -111,7 +113,7 @@ export function AdminPhysicalSalesPage() {
         sizeLabel: variant?.size_label ?? null,
         colorLabel: variant?.color_label ?? null,
         productName: product.name,
-        unitPrice: Number(product.price),
+        unitPrice: getProductDisplayPrice(product),
         quantity: qty,
       })
     }
@@ -134,7 +136,7 @@ export function AdminPhysicalSalesPage() {
     setError(null)
     setSuccess(null)
     try {
-      await createRetailSale({
+      const saleId = await createRetailSale({
         customerId: customerId || null,
         customerName: customerName.trim() || customers.find((c) => c.id === customerId)?.name || '',
         customerPhone: customerPhone,
@@ -142,10 +144,14 @@ export function AdminPhysicalSalesPage() {
         notes: saleNotes,
         lines: saleLines,
       })
+      const mailError = await sendSaleInvoiceEmail('retail', saleId)
       setSuccess(
-        paymentMode === 'credito'
-          ? 'Venta a crédito registrada. Se descontó inventario y se sumó a la cartera del cliente.'
-          : 'Venta de contado registrada.'
+        emailResultNote(
+          mailError,
+          paymentMode === 'credito'
+            ? 'Venta a crédito registrada. Se descontó inventario y se sumó a la cartera del cliente.'
+            : 'Venta de contado registrada.'
+        )
       )
       setLines([{ ...emptyLine }])
       setSaleNotes('')
@@ -193,6 +199,8 @@ export function AdminPhysicalSalesPage() {
     setActingId(id)
     try {
       await confirmVendorSale(id)
+      const mailError = await sendSaleInvoiceEmail('vendor', id)
+      setSuccess(emailResultNote(mailError, 'Venta del vendedor confirmada. Factura enviada.'))
       await load()
     } catch (err) {
       setError(formatSupabaseError(err))

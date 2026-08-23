@@ -11,6 +11,7 @@ import {
   type VendorSale,
 } from '@/lib/vendorSales'
 import { useAuth } from '@/context/AuthContext'
+import { emailResultNote, sendSaleInvoiceEmail } from '@/lib/accountEmails'
 
 export function VendorSalesPage() {
   const { isAdmin } = useAuth()
@@ -42,6 +43,8 @@ export function VendorSalesPage() {
     setError(null)
     try {
       await confirmVendorSale(id)
+      const mailError = await sendSaleInvoiceEmail('vendor', id)
+      if (mailError) setError(emailResultNote(mailError, 'Venta confirmada.'))
       await load()
     } catch (err) {
       setError(formatSupabaseError(err))

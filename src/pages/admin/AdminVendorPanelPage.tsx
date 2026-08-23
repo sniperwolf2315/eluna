@@ -5,6 +5,11 @@ import { fetchAdminProducts } from '@/lib/admin'
 import { productHasSizes } from '@/lib/products'
 import { variantOptionLabel } from '@/lib/variants'
 import {
+  emailResultNote,
+  sendVendorInventoryEmail,
+  sendVendorStatementEmail,
+} from '@/lib/accountEmails'
+import {
   deliverVendorPhysicalStock,
   fetchVendorPhysicalDeliveries,
   type VendorPhysicalDelivery,
@@ -26,6 +31,7 @@ import {
   type VendorListItem,
   type VendorStockLine,
 } from '@/lib/vendorWallet'
+import { IconButton } from '@/components/IconButton'
 import type { Product } from '@/types/database'
 
 function stockLabel(line: VendorStockLine): string {
@@ -165,7 +171,17 @@ export function AdminVendorPanelPage() {
         quantity: qty,
         notes: assignNotes,
       })
-      setSuccess('Inventario asignado y deuda registrada en cartera.')
+      const mailError = await sendVendorInventoryEmail({
+        kind: 'entrega',
+        vendorId,
+        productId: assignProductId,
+        variantId: assignVariantId || null,
+        quantity: qty,
+        notes: assignNotes,
+      })
+      setSuccess(
+        emailResultNote(mailError, 'Inventario asignado y deuda registrada en cartera. Resumen enviado al vendedor.')
+      )
       setAssignQty('1')
       setAssignNotes('')
       await loadVendorData(vendorId)
@@ -195,7 +211,12 @@ export function AdminVendorPanelPage() {
         amount,
         notes: paymentNotes,
       })
-      setSuccess('Abono registrado.')
+      const mailError = await sendVendorStatementEmail({
+        vendorId,
+        paymentAmount: amount,
+        paymentNotes,
+      })
+      setSuccess(emailResultNote(mailError, 'Abono registrado. Extracto enviado al vendedor.'))
       setPaymentAmount('')
       setPaymentNotes('')
       await loadVendorData(vendorId)
@@ -213,8 +234,25 @@ export function AdminVendorPanelPage() {
     setError(null)
     setSuccess(null)
     try {
+      const delivery = pendingDeliveries.find((row) => row.id === deliveryId)
       await deliverVendorPhysicalStock(deliveryId)
-      setSuccess('Entrega registrada. El producto se cargó al inventario físico del vendedor.')
+      const mailError =
+        delivery
+          ? await sendVendorInventoryEmail({
+              kind: 'entrega',
+              vendorId: delivery.vendor_id,
+              productId: delivery.product_id,
+              variantId: delivery.variant_id,
+              quantity: delivery.quantity,
+              notes: delivery.notes ?? undefined,
+            })
+          : null
+      setSuccess(
+        emailResultNote(
+          mailError,
+          'Entrega registrada. El producto se cargó al inventario físico del vendedor.'
+        )
+      )
       await loadPendingDeliveries()
       if (vendorId) await loadVendorData(vendorId)
       setVendors(await fetchVendorsForAdmin())
@@ -604,9 +642,14 @@ export function AdminVendorPanelPage() {
                   onChange={(e) => setCreditLimit(e.target.value)}
                 />
               </label>
-              <button type="submit" className="btn btn-ghost" disabled={submitting}>
-                Guardar límite
-              </button>
+              <IconButton
+                type="submit"
+                icon="save"
+                variant="ghost"
+                label={submitting ? 'Guardando…' : 'Guardar límite'}
+                busy={submitting}
+                disabled={submitting}
+              />
             </form>
           </div>
 
@@ -688,14 +731,12 @@ export function AdminVendorPanelPage() {
                         {formatPrice(Math.abs(entry.amount))}
                       </td>
                       <td>{formatPrice(entry.balance_after)}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
+                      <td className="admin-card-actions">
+                        <IconButton
+                          icon="edit"
+                          label="Editar movimiento"
                           onClick={() => openEditEntry(entry)}
-                        >
-                          Editar
-                        </button>
+                        />
                       </td>
                     </tr>
                   ))}
@@ -735,16 +776,19 @@ export function AdminVendorPanelPage() {
                 />
               </label>
               <div className="form-actions">
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                  Guardar cambios
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost"
+                <IconButton
+                  type="submit"
+                  icon="save"
+                  variant="primary"
+                  label={submitting ? 'Guardando…' : 'Guardar cambios'}
+                  busy={submitting}
+                  disabled={submitting}
+                />
+                <IconButton
+                  icon="cancel"
+                  label="Cancelar"
                   onClick={() => setEditingEntry(null)}
-                >
-                  Cancelar
-                </button>
+                />
               </div>
             </form>
           )}

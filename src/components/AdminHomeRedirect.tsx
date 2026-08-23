@@ -1,6 +1,6 @@
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
-import { AdminOrdersPage } from '@/pages/admin/AdminOrdersPage'
+import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage'
 
 export function AdminHomeRedirect() {
   const { isAdmin, isVendor, loading } = useAuth()
@@ -10,7 +10,7 @@ export function AdminHomeRedirect() {
   }
 
   if (isAdmin) {
-    return <AdminOrdersPage />
+    return <AdminDashboardPage />
   }
 
   if (isVendor) {

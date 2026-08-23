@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { AdminPeriodClosuresPanel } from '@/components/AdminPeriodClosuresPanel'
+import { IconButton } from '@/components/IconButton'
 import { formatPrice, MIN_COP, parseOptionalCop } from '@/lib/format'
 import { formatSupabaseError } from '@/lib/supabaseError'
 import { fetchSuppliers } from '@/lib/suppliers'
@@ -414,9 +415,14 @@ export function AdminAccountingPage() {
                 </select>
               </label>
             )}
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              Guardar gasto
-            </button>
+            <IconButton
+              type="submit"
+              icon="save"
+              variant="primary"
+              label={submitting ? 'Guardando…' : 'Guardar gasto'}
+              busy={submitting}
+              disabled={submitting}
+            />
           </form>
 
           <h2>Movimientos de vendedores</h2>
