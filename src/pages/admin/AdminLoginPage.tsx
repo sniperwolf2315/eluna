@@ -21,7 +21,7 @@ export function AdminLoginPage() {
   }, [loading, justSignedIn, user, isStaff])
 
   if (!loading && isStaff) {
-    return <Navigate to={isAdmin ? '/admin' : '/admin/inventario'} replace />
+    return <Navigate to={isAdmin ? '/admin' : '/admin/catalogo'} replace />
   }
 
   async function handleSubmit(e: FormEvent) {

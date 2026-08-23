@@ -35,6 +35,9 @@ export interface VendorCatalogLine {
   product_name: string
   product_slug: string
   unit_cost: number
+  suggested_price?: number
+  sale_price?: number | null
+  catalog_access?: boolean
   store_quantity: number
   vendor_quantity: number
   pending_delivery_quantity: number
@@ -100,7 +103,7 @@ function vendorSaleErrorMessage(err: unknown): string | null {
     return 'No tienes suficiente inventario físico asignado para este artículo.'
   }
   if (msg.includes('insufficient_stock')) {
-    return 'No hay stock suficiente en la tienda virtual para este artículo.'
+    return 'No hay stock suficiente en el catálogo para este artículo.'
   }
   if (msg.includes('empty_sale')) {
     return 'Agrega al menos un producto.'
@@ -144,9 +147,7 @@ export async function fetchVendorInventory(): Promise<Product[]> {
 export { fetchVendorStock, type VendorStockLine } from '@/lib/vendorWallet'
 
 export function stockSourceLabel(source: VendorStockSource): string {
-  return source === 'store'
-    ? 'Bodega / tienda virtual (entrega pendiente)'
-    : 'Inventario físico en mano'
+  return source === 'store' ? 'Catálogo' : 'Inventario'
 }
 
 export function deliveryStatusLabel(status: VendorDeliveryStatus): string {

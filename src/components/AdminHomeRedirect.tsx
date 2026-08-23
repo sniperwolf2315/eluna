@@ -14,7 +14,7 @@ export function AdminHomeRedirect() {
   }
 
   if (isVendor) {
-    return <Navigate to="/admin/inventario" replace />
+    return <Navigate to="/admin/catalogo" replace />
   }
 
   return <Navigate to="/admin/login" replace />

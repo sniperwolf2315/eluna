@@ -14,7 +14,7 @@ export function AdminLayout() {
     return <Navigate to="/admin/login" replace />
   }
 
-  const homePath = isAdmin ? '/admin' : '/admin/inventario'
+  const homePath = isAdmin ? '/admin' : '/admin/catalogo'
 
   return (
     <div className="admin">
@@ -39,7 +39,8 @@ export function AdminLayout() {
           )}
           {isVendor && (
             <>
-              <Link to="/admin/inventario">Mi inventario</Link>
+              <Link to="/admin/catalogo">Catálogo</Link>
+              <Link to="/admin/inventario">Inventario</Link>
               <Link to="/admin/movimientos">Movimientos</Link>
               <Link to="/admin/mi-cartera">Mi cartera</Link>
               <Link to="/admin/apartados">Mis apartados</Link>
