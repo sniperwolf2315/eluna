@@ -9,6 +9,7 @@ import {
   type Warehouse,
   type WarehouseKind,
 } from '@/lib/companySettings'
+import { fetchVendorsForAdmin, type VendorListItem } from '@/lib/vendorWallet'
 import { IconButton } from '@/components/IconButton'
 
 const KIND_LABEL: Record<WarehouseKind, string> = {
@@ -24,11 +25,18 @@ const emptyForm = {
   code: '',
   kind: 'physical' as WarehouseKind,
   mapsToStore: false,
+  servesAsCatalog: false,
   isActive: true,
+  vendorIds: [] as string[],
+}
+
+function vendorLabel(vendor: VendorListItem): string {
+  return vendor.full_name?.trim() || vendor.email
 }
 
 export function WarehouseSettingsPanel() {
   const [rows, setRows] = useState<Warehouse[]>([])
+  const [vendors, setVendors] = useState<VendorListItem[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -40,7 +48,9 @@ export function WarehouseSettingsPanel() {
     setLoading(true)
     setError(null)
     try {
-      setRows(await fetchWarehouses())
+      const [warehouses, vendorRows] = await Promise.all([fetchWarehouses(), fetchVendorsForAdmin()])
+      setRows(warehouses)
+      setVendors(vendorRows)
     } catch (err) {
       setError(formatSupabaseError(err))
     } finally {
@@ -64,16 +74,31 @@ export function WarehouseSettingsPanel() {
       code: row.code,
       kind: (row.kind as WarehouseKind) || 'physical',
       mapsToStore: row.maps_to_store,
+      servesAsCatalog: row.serves_as_catalog,
       isActive: row.is_active,
+      vendorIds: row.vendor_ids,
     })
     setError(null)
     setSuccess(null)
+  }
+
+  function toggleVendor(vendorId: string, checked: boolean) {
+    setForm((prev) => ({
+      ...prev,
+      vendorIds: checked
+        ? [...new Set([...prev.vendorIds, vendorId])]
+        : prev.vendorIds.filter((id) => id !== vendorId),
+    }))
   }
 
   async function handleSave(e: FormEvent) {
     e.preventDefault()
     if (!form.name.trim()) {
       setError('El nombre de la bodega es obligatorio.')
+      return
+    }
+    if (form.kind === 'physical' && form.servesAsCatalog && form.vendorIds.length === 0) {
+      setError('Marca al menos un vendedor para que vea este catálogo, o desmarca «Es catálogo para vendedores».')
       return
     }
     setSaving(true)
@@ -86,7 +111,9 @@ export function WarehouseSettingsPanel() {
           code: form.code || settingsCodeFromName(form.name),
           kind: form.kind,
           mapsToStore: form.mapsToStore,
+          servesAsCatalog: form.servesAsCatalog,
           isActive: form.isActive,
+          vendorIds: form.vendorIds,
         })
         setSuccess('Bodega actualizada.')
       } else {
@@ -95,6 +122,8 @@ export function WarehouseSettingsPanel() {
           code: form.code,
           kind: form.kind,
           mapsToStore: form.mapsToStore,
+          servesAsCatalog: form.servesAsCatalog,
+          vendorIds: form.vendorIds,
         })
         setSuccess('Bodega creada.')
       }
@@ -131,6 +160,13 @@ export function WarehouseSettingsPanel() {
 
   if (loading) return <p>Cargando bodegas…</p>
 
+  const catalogForm = form.kind === 'physical'
+  const vendorNames = (ids: string[]) =>
+    ids
+      .map((id) => vendors.find((v) => v.vendor_id === id))
+      .filter(Boolean)
+      .map((v) => vendorLabel(v as VendorListItem))
+
   return (
     <div>
       {error && <p className="error-text admin-alert">{error}</p>}
@@ -139,8 +175,9 @@ export function WarehouseSettingsPanel() {
       <form className="admin-form admin-form-wide" onSubmit={handleSave}>
         <h2>{editingId ? 'Editar bodega' : 'Nueva bodega'}</h2>
         <p className="muted small">
-          Una bodega física no aparece en la tienda online. Úsala para mercancía que solo se vende
-          presencial. No se vende desde tránsito ni dañado.
+          Una bodega física no aparece en la tienda online. Si la marcas como catálogo, solo los
+          vendedores tildados la verán. Mientras ninguna bodega sea catálogo, todos los vendedores
+          siguen viendo el catálogo compartido.
         </p>
         <label>
           Nombre
@@ -170,9 +207,16 @@ export function WarehouseSettingsPanel() {
           Tipo
           <select
             value={form.kind}
-            onChange={(e) =>
-              setForm({ ...form, kind: e.target.value as WarehouseKind, mapsToStore: false })
-            }
+            onChange={(e) => {
+              const kind = e.target.value as WarehouseKind
+              setForm({
+                ...form,
+                kind,
+                mapsToStore: false,
+                servesAsCatalog: kind === 'physical' ? form.servesAsCatalog : false,
+                vendorIds: kind === 'physical' ? form.vendorIds : [],
+              })
+            }}
           >
             {(Object.keys(KIND_LABEL) as WarehouseKind[]).map((kind) => (
               <option key={kind} value={kind}>
@@ -190,6 +234,48 @@ export function WarehouseSettingsPanel() {
             />
             Es la vitrina de la tienda online
           </label>
+        )}
+        {catalogForm && (
+          <>
+            <label className="admin-check">
+              <input
+                type="checkbox"
+                checked={form.servesAsCatalog}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    servesAsCatalog: e.target.checked,
+                    vendorIds: e.target.checked ? form.vendorIds : [],
+                  })
+                }
+              />
+              Es catálogo para vendedores
+            </label>
+            {form.servesAsCatalog && (
+              <fieldset className="warehouse-vendor-fieldset">
+                <legend>Vendedores que ven este catálogo</legend>
+                {vendors.length === 0 ? (
+                  <p className="muted small">
+                    No hay vendedores. Créalos en Usuarios y marca «Vendedor».
+                  </p>
+                ) : (
+                  <div className="warehouse-vendor-list">
+                    {vendors.map((vendor) => (
+                      <label key={vendor.vendor_id} className="admin-check">
+                        <input
+                          type="checkbox"
+                          checked={form.vendorIds.includes(vendor.vendor_id)}
+                          onChange={(e) => toggleVendor(vendor.vendor_id, e.target.checked)}
+                        />
+                        {vendorLabel(vendor)}
+                        <span className="muted small">{vendor.email}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </fieldset>
+            )}
+          </>
         )}
         {editingId && (
           <label className="admin-check">
@@ -223,7 +309,8 @@ export function WarehouseSettingsPanel() {
               <th>Código</th>
               <th>Nombre</th>
               <th>Tipo</th>
-              <th>Online</th>
+              <th>Catálogo</th>
+              <th>Vendedores</th>
               <th>Estado</th>
               <th />
             </tr>
@@ -234,7 +321,12 @@ export function WarehouseSettingsPanel() {
                 <td>{w.code}</td>
                 <td>{w.name}</td>
                 <td>{KIND_LABEL[w.kind as WarehouseKind] ?? w.kind}</td>
-                <td>{w.maps_to_store ? 'Sí' : 'No'}</td>
+                <td>{w.serves_as_catalog ? 'Sí' : 'No'}</td>
+                <td>
+                  {w.serves_as_catalog
+                    ? vendorNames(w.vendor_ids).join(', ') || 'Ninguno'
+                    : '—'}
+                </td>
                 <td>{w.is_active ? 'Activa' : 'Inactiva'}</td>
                 <td className="admin-card-actions">
                   <IconButton icon="edit" label={`Editar ${w.name}`} onClick={() => startEdit(w)} />

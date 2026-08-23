@@ -47,7 +47,9 @@ export interface Warehouse {
   name: string
   kind: string
   maps_to_store: boolean
+  serves_as_catalog: boolean
   is_active: boolean
+  vendor_ids: string[]
 }
 
 export type WarehouseKind = 'store' | 'physical' | 'transit' | 'damaged' | 'reserved'
@@ -60,7 +62,7 @@ export function settingsCodeFromName(name: string): string {
   return (base || 'NUEVO').slice(0, 40)
 }
 
-const warehouseSelect = 'id, code, name, kind, maps_to_store, is_active'
+const warehouseSelect = 'id, code, name, kind, maps_to_store, serves_as_catalog, is_active'
 const accountSelect = 'id, code, name, kind, is_active, opening_balance'
 const methodSelect = 'id, code, name, financial_account_id, is_credit, is_active, sort_order'
 
@@ -108,10 +110,29 @@ export async function updateCompanySettings(
   return data as CompanySettings
 }
 
+function asVendorIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.map((id) => String(id)).filter(Boolean)
+}
+
 export async function fetchWarehouses(): Promise<Warehouse[]> {
   const { data, error } = await supabase.from('warehouses').select(warehouseSelect).order('code')
   if (error) throw error
-  return (data ?? []) as Warehouse[]
+  const { data: access, error: accessError } = await supabase.rpc('get_warehouse_vendor_visibility')
+  if (accessError) throw accessError
+  const rawAccess = typeof access === 'string' ? JSON.parse(access) : access
+  const byWarehouse = new Map<string, string[]>()
+  for (const row of Array.isArray(rawAccess) ? rawAccess : []) {
+    byWarehouse.set(String(row.warehouse_id), asVendorIds(row.vendor_ids))
+  }
+  return (data ?? []).map((row) => {
+    const warehouse = row as Omit<Warehouse, 'vendor_ids'>
+    return {
+      ...warehouse,
+      serves_as_catalog: Boolean(warehouse.serves_as_catalog),
+      vendor_ids: byWarehouse.get(warehouse.id) ?? [],
+    }
+  })
 }
 
 export async function createWarehouse(input: {
@@ -119,7 +140,10 @@ export async function createWarehouse(input: {
   code?: string
   kind: WarehouseKind
   mapsToStore?: boolean
+  servesAsCatalog?: boolean
+  vendorIds?: string[]
 }): Promise<Warehouse> {
+  const servesAsCatalog = input.kind === 'physical' && Boolean(input.servesAsCatalog)
   const { data, error } = await supabase
     .from('warehouses')
     .insert({
@@ -127,12 +151,25 @@ export async function createWarehouse(input: {
       code: (input.code?.trim() || settingsCodeFromName(input.name)).toUpperCase(),
       kind: input.kind,
       maps_to_store: input.kind === 'store' ? Boolean(input.mapsToStore) : false,
+      serves_as_catalog: servesAsCatalog,
       is_active: true,
     })
     .select(warehouseSelect)
     .single()
   if (error) throw error
-  return data as Warehouse
+  if (servesAsCatalog) {
+    const { error: visError } = await supabase.rpc('save_warehouse_vendor_visibility', {
+      p_warehouse_id: data.id,
+      p_serves_as_catalog: true,
+      p_vendor_ids: input.vendorIds ?? [],
+    })
+    if (visError) throw visError
+  }
+  return {
+    ...(data as Omit<Warehouse, 'vendor_ids'>),
+    serves_as_catalog: servesAsCatalog,
+    vendor_ids: servesAsCatalog ? input.vendorIds ?? [] : [],
+  }
 }
 
 export async function updateWarehouse(
@@ -142,9 +179,12 @@ export async function updateWarehouse(
     code: string
     kind: WarehouseKind
     mapsToStore: boolean
+    servesAsCatalog: boolean
     isActive: boolean
+    vendorIds: string[]
   }
 ): Promise<Warehouse> {
+  const servesAsCatalog = patch.kind === 'physical' && patch.servesAsCatalog
   const { data, error } = await supabase
     .from('warehouses')
     .update({
@@ -152,13 +192,24 @@ export async function updateWarehouse(
       code: patch.code.trim().toUpperCase(),
       kind: patch.kind,
       maps_to_store: patch.kind === 'store' ? patch.mapsToStore : false,
+      serves_as_catalog: servesAsCatalog,
       is_active: patch.isActive,
     })
     .eq('id', id)
     .select(warehouseSelect)
     .single()
   if (error) throw error
-  return data as Warehouse
+  const { error: visError } = await supabase.rpc('save_warehouse_vendor_visibility', {
+    p_warehouse_id: id,
+    p_serves_as_catalog: servesAsCatalog,
+    p_vendor_ids: servesAsCatalog ? patch.vendorIds : [],
+  })
+  if (visError) throw visError
+  return {
+    ...(data as Omit<Warehouse, 'vendor_ids'>),
+    serves_as_catalog: servesAsCatalog,
+    vendor_ids: servesAsCatalog ? patch.vendorIds : [],
+  }
 }
 
 function isForeignKeyError(error: { code?: string; message?: string } | null): boolean {

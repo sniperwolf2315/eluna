@@ -2533,6 +2533,30 @@ code {
   width: auto;
 }
 
+.warehouse-vendor-fieldset {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.75rem 1rem 1rem;
+  margin: 0;
+}
+
+.warehouse-vendor-fieldset legend {
+  font-weight: 600;
+  padding: 0 0.35rem;
+}
+
+.warehouse-vendor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-height: 16rem;
+  overflow: auto;
+}
+
+.warehouse-vendor-list .admin-check {
+  flex-wrap: wrap;
+}
+
 .smtp-password-block {
   display: flex;
   flex-direction: column;
