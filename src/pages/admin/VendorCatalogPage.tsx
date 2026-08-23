@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import { formatSupabaseError } from '@/lib/supabaseError'
 import {
   VendorApartadoForm,
-  VendorPriceBlock,
   vendorLineKey,
   vendorStockLabel,
 } from '@/components/VendorApartadoForm'
@@ -103,9 +102,7 @@ export function VendorCatalogPage() {
           Ir a inventario
         </Link>
       </div>
-      <p className="muted">
-        Productos de la bodega que te asignaron. El precio sugerido es el de venta al cliente.
-      </p>
+      <p className="muted">Productos de la bodega que te asignaron.</p>
 
       {error && <p className="error-text admin-alert">{error}</p>}
       {success && <p className="success-text admin-alert">{success}</p>}
@@ -130,7 +127,6 @@ export function VendorCatalogPage() {
             <p className={line.store_quantity > 0 ? 'text-ok' : 'muted small'}>
               {line.store_quantity} disponibles
             </p>
-            <VendorPriceBlock mode="catalog" line={line} />
             <button
               type="button"
               className="btn btn-primary"

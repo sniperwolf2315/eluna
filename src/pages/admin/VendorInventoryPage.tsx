@@ -120,7 +120,10 @@ export function VendorInventoryPage() {
           Ir a catálogo
         </Link>
       </div>
-      <p className="muted">Productos que ya tienes en mano. El valor de compra es el de cada unidad.</p>
+      <p className="muted">
+        Productos que ya tienes en mano. El valor de compra es el de cada unidad; el precio sugerido
+        es el de venta al cliente.
+      </p>
 
       {!loading && (
         <p className="tag tag-info admin-inline-tag">
@@ -181,7 +184,7 @@ export function VendorInventoryPage() {
                 </li>
               )}
             </ul>
-            <VendorPriceBlock mode="inventory" line={line} />
+            <VendorPriceBlock line={line} />
             <button
               type="button"
               className="btn btn-primary"
