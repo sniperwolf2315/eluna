@@ -8,6 +8,12 @@ import {
   updateAdminUser,
   type AdminUser,
 } from '@/lib/users'
+import {
+  fetchWarehouses,
+  saveVendorWarehouseAccess,
+  warehouseAcceptsVendors,
+  type Warehouse,
+} from '@/lib/companySettings'
 import { IconButton } from '@/components/IconButton'
 
 const emptyForm = {
@@ -16,11 +22,20 @@ const emptyForm = {
   full_name: '',
   is_admin: false,
   is_vendor: false,
+  warehouseIds: [] as string[],
+}
+
+function warehouseNamesForUser(userId: string, warehouses: Warehouse[]): string {
+  return warehouses
+    .filter((w) => w.vendor_ids.includes(userId))
+    .map((w) => w.name)
+    .join(', ')
 }
 
 export function AdminUsersPage() {
   const { user: currentUser } = useAuth()
   const [users, setUsers] = useState<AdminUser[]>([])
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -33,10 +48,13 @@ export function AdminUsersPage() {
     setLoading(true)
     setFormError(null)
     try {
-      setUsers(await fetchAdminUsers())
+      const [userRows, warehouseRows] = await Promise.all([fetchAdminUsers(), fetchWarehouses()])
+      setUsers(userRows)
+      setWarehouses(warehouseRows.filter(warehouseAcceptsVendors))
     } catch (err) {
       setFormError(formatSupabaseError(err))
       setUsers([])
+      setWarehouses([])
     } finally {
       setLoading(false)
     }
@@ -62,45 +80,58 @@ export function AdminUsersPage() {
     setShowForm(true)
   }
 
-  function startEdit(u: AdminUser) {
+  function startEdit(u: AdminUser, asVendor = u.is_vendor) {
     setEditingId(u.id)
     setForm({
       email: u.email,
       password: '',
       full_name: u.full_name ?? '',
       is_admin: u.is_admin,
-      is_vendor: u.is_vendor,
+      is_vendor: asVendor,
+      warehouseIds: warehouses.filter((w) => w.vendor_ids.includes(u.id)).map((w) => w.id),
     })
     setNewPassword('')
     setFormError(null)
     setShowForm(true)
   }
 
+  async function persistWarehouseAccess(userId: string, isVendor: boolean, warehouseIds: string[]) {
+    await saveVendorWarehouseAccess(userId, isVendor ? warehouseIds : [])
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    if (form.is_vendor && form.warehouseIds.length === 0) {
+      setFormError('Elige al menos una bodega concreta para este vendedor.')
+      return
+    }
     setSubmitting(true)
     setFormError(null)
     try {
       if (editingId) {
-        const updated = await updateAdminUser({
+        await updateAdminUser({
           userId: editingId,
           full_name: form.full_name,
           is_admin: form.is_admin,
           is_vendor: form.is_vendor,
           password: newPassword || undefined,
         })
-        setUsers(updated)
+        await persistWarehouseAccess(editingId, form.is_vendor, form.warehouseIds)
       } else {
-        const updated = await createAdminUser({
+        const created = await createAdminUser({
           email: form.email,
           password: form.password,
           full_name: form.full_name,
           is_admin: form.is_admin,
           is_vendor: form.is_vendor,
         })
-        setUsers(updated)
+        const newUser = created.find((u) => u.email.toLowerCase() === form.email.trim().toLowerCase())
+        if (newUser) {
+          await persistWarehouseAccess(newUser.id, form.is_vendor, form.warehouseIds)
+        }
       }
       resetForm()
+      await load()
     } catch (err) {
       setFormError(formatSupabaseError(err))
     } finally {
@@ -139,16 +170,20 @@ export function AdminUsersPage() {
 
   async function toggleVendor(u: AdminUser) {
     setFormError(null)
-    try {
-      setUsers(
+    if (u.is_vendor) {
+      try {
         await updateAdminUser({
           userId: u.id,
-          is_vendor: !u.is_vendor,
+          is_vendor: false,
         })
-      )
-    } catch (err) {
-      setFormError(formatSupabaseError(err))
+        await persistWarehouseAccess(u.id, false, [])
+        await load()
+      } catch (err) {
+        setFormError(formatSupabaseError(err))
+      }
+      return
     }
+    startEdit(u, true)
   }
 
   return (
@@ -164,8 +199,8 @@ export function AdminUsersPage() {
       </div>
 
       <p className="muted">
-        Crea cuentas para el equipo, asigna rol de administrador o vendedor y restablece
-        contraseñas.
+        Crea cuentas para el equipo. Si es vendedor, elige la bodega concreta que puede ver (no el
+        tipo).
       </p>
 
       {formError && <p className="error-text admin-alert">{formError}</p>}
@@ -240,10 +275,48 @@ export function AdminUsersPage() {
             <input
               type="checkbox"
               checked={form.is_vendor}
-              onChange={(e) => setForm((f) => ({ ...f, is_vendor: e.target.checked }))}
+              onChange={(e) =>
+                setForm((f) => ({
+                  ...f,
+                  is_vendor: e.target.checked,
+                  warehouseIds: e.target.checked ? f.warehouseIds : [],
+                }))
+              }
             />
             Vendedor (inventario y apartados físicos)
           </label>
+
+          {form.is_vendor && (
+            <fieldset className="warehouse-vendor-fieldset">
+              <legend>Bodega que puede ver</legend>
+              {warehouses.length === 0 ? (
+                <p className="muted small">
+                  No hay bodegas asignables. Créalas en Configuración → Bodegas.
+                </p>
+              ) : (
+                <div className="warehouse-vendor-list">
+                  {warehouses.map((w) => (
+                    <label key={w.id} className="checkbox-label">
+                      <input
+                        type="checkbox"
+                        checked={form.warehouseIds.includes(w.id)}
+                        onChange={(e) =>
+                          setForm((f) => ({
+                            ...f,
+                            warehouseIds: e.target.checked
+                              ? [...new Set([...f.warehouseIds, w.id])]
+                              : f.warehouseIds.filter((id) => id !== w.id),
+                          }))
+                        }
+                      />
+                      {w.name}
+                      <span className="muted small">{w.code}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </fieldset>
+          )}
 
           <div className="form-actions">
             <IconButton
@@ -285,6 +358,12 @@ export function AdminUsersPage() {
               </div>
               <p className="muted small">
                 Registro: {new Date(u.created_at).toLocaleDateString('es-CO')}
+                {u.is_vendor && (
+                  <>
+                    {' · Bodega: '}
+                    {warehouseNamesForUser(u.id, warehouses) || 'sin asignar'}
+                  </>
+                )}
               </p>
               <div className="admin-card-actions">
                 <IconButton
