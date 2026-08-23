@@ -105,6 +105,9 @@ function vendorSaleErrorMessage(err: unknown): string | null {
   if (msg.includes('empty_sale')) {
     return 'Agrega al menos un producto.'
   }
+  if (msg.includes('catalog_not_enabled')) {
+    return 'Este catálogo no está habilitado para tu usuario. Pídele al administrador que te asigne la bodega.'
+  }
   if (msg.includes('forbidden')) {
     return 'No tienes permiso para esta acción.'
   }

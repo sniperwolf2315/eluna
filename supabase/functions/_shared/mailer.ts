@@ -53,6 +53,23 @@ function smtpReady(settings: MailSettings | null): settings is MailSettings {
   )
 }
 
+function smtpConnection(settings: MailSettings) {
+  const hostname = String(settings.smtp_host ?? '').trim()
+  const fromEmail = String(settings.from_email ?? '').trim()
+  const usernameRaw = String(settings.smtp_user ?? '').trim()
+  const isGmail = /gmail\.com$/i.test(hostname)
+  const username = isGmail && !usernameRaw.includes('@') ? fromEmail : usernameRaw
+  const password = String(settings.smtp_password ?? '').replace(/\s+/g, '')
+  const port = isGmail ? 465 : settings.smtp_port
+  const tls = isGmail || settings.smtp_secure === 'ssl' || port === 465
+  return {
+    hostname,
+    port,
+    tls,
+    auth: { username, password },
+  }
+}
+
 async function sendViaSmtp(
   settings: MailSettings,
   input: {
@@ -64,19 +81,9 @@ async function sendViaSmtp(
     text: string
   }
 ): Promise<void> {
-  const { SMTPClient } = await import('https://deno.land/x/denomailer@1.6.0/mod.ts')
-  const implicitTls = settings.smtp_secure === 'ssl' || settings.smtp_port === 465
-  const client = new SMTPClient({
-    connection: {
-      hostname: settings.smtp_host!,
-      port: settings.smtp_port,
-      tls: implicitTls,
-      auth: {
-        username: settings.smtp_user!,
-        password: settings.smtp_password!,
-      },
-    },
-  })
+  const { SMTPClient } = await import('https://deno.land/x/denomailer@1.4.0/mod.ts')
+  const connection = smtpConnection(settings)
+  const client = new SMTPClient({ connection })
 
   try {
     await withTimeout(

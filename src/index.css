@@ -374,6 +374,17 @@ code {
   padding: 3rem 1rem;
 }
 
+.auth-page.page-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.auth-card {
+  text-align: left;
+}
+
 .hero {
   text-align: center;
   padding: 3rem 1rem;
@@ -1112,7 +1123,7 @@ code {
 
 /* Auth */
 .auth-page {
-  min-height: 70vh;
+  min-height: calc(100vh - 2rem);
 }
 
 .auth-card {
@@ -2355,8 +2366,8 @@ code {
 }
 
 .category-navbar-item.filter-chip-offer {
-  background: var(--gold);
-  color: var(--white);
+  background: transparent;
+  color: inherit;
 }
 
 .category-navbar-item.filter-chip-offer::before {
@@ -2520,6 +2531,60 @@ code {
 
 .admin-check input {
   width: auto;
+}
+
+.warehouse-vendor-fieldset {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.75rem 1rem 1rem;
+  margin: 0;
+}
+
+.warehouse-vendor-fieldset legend {
+  font-weight: 600;
+  padding: 0 0.35rem;
+}
+
+.warehouse-vendor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-height: 16rem;
+  overflow: auto;
+}
+
+.warehouse-vendor-list .admin-check {
+  flex-wrap: wrap;
+}
+
+.smtp-password-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.smtp-password-label {
+  font-weight: 600;
+}
+
+.smtp-password-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.smtp-password-row input {
+  flex: 1;
+}
+
+.smtp-password-status {
+  margin: 0;
+  flex: 1;
+  padding: 0.65rem 0.85rem;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .admin-images-fieldset {
@@ -2882,6 +2947,10 @@ code {
 
   .admin-content {
     padding: 1rem;
+  }
+
+  .footer {
+    padding-right: 5rem;
   }
 
   .admin-card-row {

@@ -233,8 +233,8 @@ export function VendorInventoryPage() {
           {filter === 'vendor'
             ? 'Aún no tienes productos físicos en mano. El administrador te los entregará cuando apruebe las solicitudes desde bodega.'
             : filter === 'store'
-              ? 'No hay stock disponible en la tienda virtual en este momento.'
-              : 'No hay productos con stock en la tienda virtual ni en tu inventario físico.'}
+              ? 'No hay catálogo habilitado para ti, o no hay stock disponible.'
+              : 'No hay productos con stock en el catálogo habilitado ni en tu inventario físico.'}
         </p>
       )}
 
