@@ -56,7 +56,7 @@ export function VendorSalesPage() {
   async function handleCancel(id: string) {
     if (
       !confirm(
-        '¿Cancelar este apartado? Las unidades volverán al inventario de origen (tienda virtual o físico).'
+        '¿Cancelar este apartado? Las unidades volverán al catálogo o a tu inventario.'
       )
     ) {
       return
@@ -80,7 +80,7 @@ export function VendorSalesPage() {
       <div className="section-header">
         <h1>{isAdmin ? 'Ventas físicas' : 'Mis apartados'}</h1>
         {!isAdmin && (
-          <Link to="/admin/inventario" className="btn btn-primary">
+          <Link to="/admin/catalogo" className="btn btn-primary">
             + Nuevo apartado
           </Link>
         )}
@@ -147,9 +147,15 @@ export function VendorSalesPage() {
                     )}
                   </span>
                   <span className="muted small">
-                    Vendedor {formatPrice(item.unit_price)}
-                    {isAdmin && item.retail_price !== item.unit_price && (
-                      <> · Tienda {formatPrice(item.retail_price)}</>
+                    {isAdmin ? (
+                      <>
+                        Vendedor {formatPrice(item.unit_price)}
+                        {item.retail_price !== item.unit_price && (
+                          <> · Tienda {formatPrice(item.retail_price)}</>
+                        )}
+                      </>
+                    ) : (
+                      formatPrice(item.unit_price)
                     )}
                   </span>
                   <strong>{formatPrice(item.line_total)}</strong>
@@ -158,7 +164,7 @@ export function VendorSalesPage() {
             </ul>
 
             <p className="admin-order-total">
-              Total vendedor: <strong>{formatPrice(sale.total)}</strong>
+              {isAdmin ? 'Total vendedor' : 'Total'}: <strong>{formatPrice(sale.total)}</strong>
             </p>
 
             {sale.status === 'apartado' && (

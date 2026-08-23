@@ -21,6 +21,7 @@ import { AdminSuppliersPage } from '@/pages/admin/AdminSuppliersPage'
 import { AdminUsersPage } from '@/pages/admin/AdminUsersPage'
 import { AdminVendorPanelPage } from '@/pages/admin/AdminVendorPanelPage'
 import { VendorInventoryPage } from '@/pages/admin/VendorInventoryPage'
+import { VendorCatalogPage } from '@/pages/admin/VendorCatalogPage'
 import { AdminAccountingPage } from '@/pages/admin/AdminAccountingPage'
 import { AdminPhysicalSalesPage } from '@/pages/admin/AdminPhysicalSalesPage'
 import { VendorSalesPage } from '@/pages/admin/VendorSalesPage'
@@ -65,6 +66,7 @@ export default function App() {
                   </RequireAdmin>
                 }
               />
+              <Route path="catalogo" element={<VendorCatalogPage />} />
               <Route path="inventario" element={<VendorInventoryPage />} />
               <Route path="mi-cartera" element={<VendorWalletPage />} />
               <Route path="apartados" element={<VendorSalesPage />} />

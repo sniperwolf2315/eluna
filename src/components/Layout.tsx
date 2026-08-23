@@ -54,7 +54,7 @@ export function Layout() {
             {isStaff ? (
               <>
                 <Link
-                  to={isAdmin ? '/admin' : '/admin/inventario'}
+                  to={isAdmin ? '/admin' : '/admin/catalogo'}
                   onClick={closeMenu}
                 >
                   {isVendor && !isAdmin ? 'Vendedor' : 'Admin'}

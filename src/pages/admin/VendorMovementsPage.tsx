@@ -28,13 +28,12 @@ export function VendorMovementsPage() {
       <div className="section-header">
         <h1>Movimientos de inventario</h1>
         <Link to="/admin/inventario" className="btn btn-ghost">
-          Mi inventario
+          Inventario
         </Link>
       </div>
 
       <p className="muted">
-        Historial de transferencias que te afectan: cuando el administrador mueve productos hacia ti,
-        desde tu inventario, o hacia la tienda virtual.
+        Historial de transferencias que te afectan: entradas a tu inventario o salidas.
       </p>
 
       {error && <p className="error-text admin-alert">{error}</p>}

@@ -59,7 +59,7 @@ export function VendorWalletPage() {
         <h1>{isAdmin ? 'Cartera vendedor' : 'Mi cartera'}</h1>
         {!isAdmin && (
           <Link to="/admin/inventario" className="btn btn-ghost">
-            Mi inventario
+            Inventario
           </Link>
         )}
       </div>
