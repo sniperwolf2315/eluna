@@ -1,4 +1,7 @@
 import { type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
+import { sendAppEmail } from './mailer.ts'
+import { fetchCompanyNotifyEmails } from './resendMail.ts'
+import { buildCustomerWelcome } from './customerWelcome.ts'
 
 export type EmailType = 'order_created' | 'order_paid' | 'order_shipped' | 'order_delivered'
 
@@ -87,23 +90,41 @@ export function buildOrderEmail(order: OrderRow, type: EmailType, orderUrlBase: 
     ? `${municipality}, ${order.shipping_department}`
     : municipality
   const orderUrl = `${orderUrlBase.replace(/\/$/, '')}/pedido/${order.id}?email=${encodeURIComponent(order.customer_email)}`
+  const welcome = buildCustomerWelcome({
+    name: order.customer_name,
+    email: order.customer_email,
+  })
   const itemsHtml = order.order_items
     .map(
       (item) =>
-        `<tr><td style="padding:6px 0;">${escapeHtml(item.product_name)} x ${item.quantity}</td><td style="padding:6px 0; text-align:right;">${formatCop(item.line_total)}</td></tr>`
+        `<tr>
+          <td style="padding:6px 0;">${escapeHtml(item.product_name)}</td>
+          <td style="padding:6px 8px; text-align:center;">${item.quantity}</td>
+          <td style="padding:6px 8px; text-align:right;">${formatCop(item.unit_price)}</td>
+          <td style="padding:6px 0; text-align:right;">${formatCop(item.line_total)}</td>
+        </tr>`
     )
     .join('')
 
   const html = `
   <div style="font-family:Segoe UI, Arial, sans-serif; max-width:640px; margin:0 auto; color:#1a1625;">
+    ${welcome.html}
     <h2 style="margin:0 0 8px;">${copy.title}</h2>
-    <p style="margin:0 0 16px; color:#4d4960;">Hola ${escapeHtml(order.customer_name)}, ${copy.lead}</p>
+    <p style="margin:0 0 16px; color:#4d4960;">${escapeHtml(copy.lead)}</p>
     <div style="background:#f7f4ff; border:1px solid #e6dffc; border-radius:12px; padding:14px; margin-bottom:16px;">
       <p style="margin:0 0 4px;"><strong>Pedido:</strong> ${order.id}</p>
       <p style="margin:0;"><strong>Fecha:</strong> ${new Date(order.created_at).toLocaleDateString('es-CO')}</p>
     </div>
     <table width="100%" style="border-collapse:collapse; margin-bottom:12px;">
-      ${itemsHtml}
+      <thead>
+        <tr>
+          <th style="text-align:left; padding:6px 0; font-size:12px; color:#6b5e52;">Descripción</th>
+          <th style="text-align:center; padding:6px 8px; font-size:12px; color:#6b5e52;">Cant.</th>
+          <th style="text-align:right; padding:6px 8px; font-size:12px; color:#6b5e52;">Vlr. unitario</th>
+          <th style="text-align:right; padding:6px 0; font-size:12px; color:#6b5e52;">Total</th>
+        </tr>
+      </thead>
+      <tbody>${itemsHtml}</tbody>
     </table>
     <hr style="border:none; border-top:1px solid #ece7fa; margin:10px 0;" />
     <p style="margin:4px 0;"><strong>Subtotal:</strong> ${formatCop(order.subtotal)}</p>
@@ -116,9 +137,8 @@ export function buildOrderEmail(order: OrderRow, type: EmailType, orderUrlBase: 
   </div>
   `
 
-  const text = `${copy.title}
-
-Hola ${order.customer_name},
+  const text = `${welcome.text}
+${copy.title}
 ${copy.lead}
 
 Pedido: ${order.id}
@@ -133,30 +153,18 @@ Revisa tu pedido aqui: ${orderUrl}
 }
 
 export async function sendOrderEmail(
+  adminClient: SupabaseClient,
   order: OrderRow,
   type: EmailType,
-  resendApiKey: string,
-  fromEmail: string,
   orderUrlBase: string
 ): Promise<void> {
   const payload = buildOrderEmail(order, type, orderUrlBase)
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${resendApiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      from: fromEmail,
-      to: [order.customer_email],
-      subject: payload.subject,
-      html: payload.html,
-      text: payload.text,
-    }),
+  const notify = await fetchCompanyNotifyEmails(adminClient)
+  await sendAppEmail(adminClient, {
+    to: [order.customer_email],
+    cc: notify,
+    subject: payload.subject,
+    html: payload.html,
+    text: payload.text,
   })
-
-  if (!res.ok) {
-    const body = await res.text()
-    throw new Error(`Resend ${res.status}: ${body}`)
-  }
 }

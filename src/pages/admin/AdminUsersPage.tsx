@@ -8,6 +8,7 @@ import {
   updateAdminUser,
   type AdminUser,
 } from '@/lib/users'
+import { IconButton } from '@/components/IconButton'
 
 const emptyForm = {
   email: '',
@@ -154,13 +155,12 @@ export function AdminUsersPage() {
     <div>
       <div className="section-header">
         <h1>Usuarios</h1>
-        <button
-          type="button"
-          className="btn btn-primary"
+        <IconButton
+          icon={showForm && !editingId ? 'cancel' : 'plus'}
+          variant={showForm && !editingId ? 'ghost' : 'primary'}
+          label={showForm && !editingId ? 'Cancelar' : 'Nuevo usuario'}
           onClick={() => (showForm && !editingId ? resetForm() : openCreate())}
-        >
-          {showForm && !editingId ? 'Cancelar' : '+ Nuevo usuario'}
-        </button>
+        />
       </div>
 
       <p className="muted">
@@ -246,12 +246,15 @@ export function AdminUsersPage() {
           </label>
 
           <div className="form-actions">
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'Guardando…' : editingId ? 'Actualizar' : 'Crear usuario'}
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={resetForm}>
-              Cancelar
-            </button>
+            <IconButton
+              type="submit"
+              icon={editingId ? 'save' : 'plus'}
+              variant="primary"
+              label={submitting ? 'Guardando…' : editingId ? 'Actualizar usuario' : 'Crear usuario'}
+              busy={submitting}
+              disabled={submitting}
+            />
+            <IconButton icon="cancel" label="Cancelar" onClick={resetForm} />
           </div>
         </form>
       )}
@@ -284,9 +287,11 @@ export function AdminUsersPage() {
                 Registro: {new Date(u.created_at).toLocaleDateString('es-CO')}
               </p>
               <div className="admin-card-actions">
-                <button type="button" className="btn btn-ghost" onClick={() => startEdit(u)}>
-                  Editar
-                </button>
+                <IconButton
+                  icon="edit"
+                  label={`Editar ${u.full_name || u.email}`}
+                  onClick={() => startEdit(u)}
+                />
                 <button
                   type="button"
                   className="btn btn-ghost"
@@ -302,14 +307,13 @@ export function AdminUsersPage() {
                 >
                   {u.is_vendor ? 'Quitar vendedor' : 'Hacer vendedor'}
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost admin-btn-danger"
+                <IconButton
+                  icon="trash"
+                  variant="danger"
+                  label={`Eliminar ${u.full_name || u.email}`}
                   disabled={u.id === currentUser?.id}
                   onClick={() => handleDelete(u.id)}
-                >
-                  Eliminar
-                </button>
+                />
               </div>
             </article>
           ))}

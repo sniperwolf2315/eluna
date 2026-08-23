@@ -123,16 +123,15 @@ Deno.serve(async (req) => {
   } else {
     console.log('wompi-webhook: pedido marcado pagado', orderId)
     try {
-      const resendApiKey = Deno.env.get('RESEND_API_KEY')?.trim()
-      if (resendApiKey) {
-        const fromEmail = Deno.env.get('RESEND_FROM_EMAIL')?.trim() || 'onboarding@resend.dev'
-        const orderUrlBase =
-          Deno.env.get('PUBLIC_SITE_URL')?.trim() ||
+      const order = await fetchOrderForEmail(supabase, orderId)
+      await sendOrderEmail(
+        supabase,
+        order,
+        'order_paid',
+        Deno.env.get('PUBLIC_SITE_URL')?.trim() ||
           Deno.env.get('WOMPI_REDIRECT_BASE')?.trim() ||
           'https://eluna-7y4.pages.dev'
-        const order = await fetchOrderForEmail(supabase, orderId)
-        await sendOrderEmail(order, 'order_paid', resendApiKey, fromEmail, orderUrlBase)
-      }
+      )
     } catch (mailErr) {
       console.warn('wompi-webhook: no se pudo enviar correo de pago', mailErr)
     }

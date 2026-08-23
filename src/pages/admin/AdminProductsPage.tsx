@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ColorOptionsEditor } from '@/components/ColorOptionsEditor'
 import { ProductVariantEditor } from '@/components/ProductVariantEditor'
+import { IconButton } from '@/components/IconButton'
 import { formatPrice, MIN_COP, parseOptionalCop } from '@/lib/format'
 import {
   calculatePricesFromCost,
@@ -498,9 +499,10 @@ export function AdminProductsPage() {
     <div>
       <div className="section-header">
         <h1>Productos</h1>
-        <button
-          type="button"
-          className="btn btn-primary"
+        <IconButton
+          icon={showForm && !editingId ? 'cancel' : 'plus'}
+          variant={showForm && !editingId ? 'ghost' : 'primary'}
+          label={showForm && !editingId ? 'Cancelar' : 'Nuevo producto'}
           onClick={() => {
             if (showForm && !editingId) resetForm()
             else {
@@ -510,9 +512,7 @@ export function AdminProductsPage() {
             }
           }}
           disabled={loading || categories.length === 0}
-        >
-          {showForm && !editingId ? 'Cancelar' : '+ Nuevo producto'}
-        </button>
+        />
       </div>
 
       {loadError && <p className="error-text">{loadError}</p>}
@@ -633,11 +633,11 @@ export function AdminProductsPage() {
                   required
                   min={MIN_COP}
                   step={1}
-                  placeholder="Ej. 10000"
+                  placeholder="Ej. 100000"
                   value={form.costPrice}
                   onChange={(e) => applyCalculatedPrices(e.target.value)}
                 />
-                <span className="field-hint">Base para calcular mayorista y público</span>
+                <span className="field-hint">Base. Ejemplo: 100.000</span>
               </label>
               <label>
                 Precio mayorista (vendedor)
@@ -648,7 +648,7 @@ export function AdminProductsPage() {
                   className="input-readonly"
                   value={form.vendorPrice}
                 />
-                <span className="field-hint">Compra + 30 % (automático)</span>
+                <span className="field-hint">Compra + 30 % (tu margen)</span>
               </label>
               <label>
                 Precio público (tienda online)
@@ -659,7 +659,7 @@ export function AdminProductsPage() {
                   className="input-readonly"
                   value={form.price}
                 />
-                <span className="field-hint">Compra + 60 % + comisión Wompi (automático)</span>
+                <span className="field-hint">Compra + 50 % (sugerido / cliente final)</span>
               </label>
             </div>
             <label className="checkbox-inline pricing-offer-toggle">
@@ -692,14 +692,23 @@ export function AdminProductsPage() {
             {pricePreview && (
               <ul className="pricing-breakdown muted small">
                 <li>
-                  Base venta (+60 %): <strong>{formatPrice(pricePreview.retailBase)}</strong>
+                  Tu margen 30 % (mayorista):{' '}
+                  <strong>{formatPrice(pricePreview.ownerMargin)}</strong> → vendedor paga{' '}
+                  <strong>{formatPrice(pricePreview.vendorPrice)}</strong>
                 </li>
                 <li>
-                  Comisión Wompi estimada:{' '}
-                  <strong>{formatPrice(wompiCommissionCOP(pricePreview.publicPrice))}</strong>
+                  Margen vendedor 20 %:{' '}
+                  <strong>{formatPrice(pricePreview.vendorMargin)}</strong> → precio sugerido{' '}
+                  <strong>{formatPrice(pricePreview.publicPrice)}</strong>
                 </li>
                 <li>
-                  Precio final tienda: <strong>{formatPrice(pricePreview.publicPrice)}</strong>
+                  Tienda online muestra:{' '}
+                  <strong>{formatPrice(pricePreview.publicPrice)}</strong>
+                </li>
+                <li>
+                  Si el cliente paga con Wompi, la pasarela se lleva aprox.{' '}
+                  <strong>{formatPrice(wompiCommissionCOP(pricePreview.publicPrice))}</strong>{' '}
+                  (no se suma al precio de vitrina).
                 </li>
                 {form.onSale && (
                   <li>
@@ -902,12 +911,15 @@ export function AdminProductsPage() {
           {formError && <p className="error-text admin-alert">{formError}</p>}
 
           <div className="form-actions">
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'Guardando…' : editingId ? 'Actualizar' : 'Crear producto'}
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={resetForm}>
-              Cancelar
-            </button>
+            <IconButton
+              type="submit"
+              icon={editingId ? 'save' : 'plus'}
+              variant="primary"
+              label={submitting ? 'Guardando…' : editingId ? 'Actualizar producto' : 'Crear producto'}
+              busy={submitting}
+              disabled={submitting}
+            />
+            <IconButton icon="cancel" label="Cancelar" onClick={resetForm} />
           </div>
         </form>
       )}
@@ -945,12 +957,13 @@ export function AdminProductsPage() {
                 {!p.is_active && <span className="tag tag-muted">Oculto</span>}
               </div>
               <div className="admin-card-actions">
-                <button type="button" className="btn btn-ghost" onClick={() => startEdit(p)}>
-                  Editar
-                </button>
-                <button type="button" className="btn btn-ghost" onClick={() => handleDelete(p.id)}>
-                  Eliminar
-                </button>
+                <IconButton icon="edit" label={`Editar ${p.name}`} onClick={() => startEdit(p)} />
+                <IconButton
+                  icon="trash"
+                  variant="danger"
+                  label={`Eliminar ${p.name}`}
+                  onClick={() => handleDelete(p.id)}
+                />
               </div>
             </article>
           )

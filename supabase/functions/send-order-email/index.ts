@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { requireAdmin, corsHeaders, jsonResponse } from '../_shared/adminAuth.ts'
 import { getServiceRoleKey } from '../_shared/wompi.ts'
+import { siteUrl } from '../_shared/mailer.ts'
 import {
   fetchOrderForEmail,
   sendOrderEmail,
@@ -8,17 +9,6 @@ import {
 } from '../_shared/orderEmail.ts'
 
 const PUBLIC_TYPES: EmailType[] = ['order_created']
-
-function getEmailConfig() {
-  const resendApiKey = Deno.env.get('RESEND_API_KEY')?.trim()
-  const fromEmail = Deno.env.get('RESEND_FROM_EMAIL')?.trim() || 'onboarding@resend.dev'
-  const orderUrlBase =
-    Deno.env.get('PUBLIC_SITE_URL')?.trim() ||
-    Deno.env.get('WOMPI_REDIRECT_BASE')?.trim() ||
-    'https://eluna-7y4.pages.dev'
-  if (!resendApiKey) throw new Error('Falta RESEND_API_KEY')
-  return { resendApiKey, fromEmail, orderUrlBase }
-}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
@@ -61,8 +51,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    const { resendApiKey, fromEmail, orderUrlBase } = getEmailConfig()
-    await sendOrderEmail(order, type, resendApiKey, fromEmail, orderUrlBase)
+    await sendOrderEmail(adminClient, order, type, siteUrl())
     return jsonResponse({ ok: true })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)

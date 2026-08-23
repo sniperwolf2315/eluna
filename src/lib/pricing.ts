@@ -1,16 +1,19 @@
 import { MIN_COP, normalizeCop, roundCopUp } from '@/lib/format'
 import type { Product } from '@/types/database'
 
-/** Margen mayorista sobre precio de compra (+30 %). */
+/** Margen de ELUNA al venderle al vendedor (mayorista) sobre el precio de compra. */
 export const WHOLESALE_MARKUP = 0.3
 
-/** Margen venta al público sobre precio de compra (+60 %), antes de comisión Wompi. */
-export const RETAIL_MARKUP = 0.6
+/** Margen del vendedor sobre el precio de compra, para el precio sugerido al público. */
+export const VENDOR_SUGGESTED_MARKUP = 0.2
+
+/** Precio tienda / cliente final = compra + 30 % + 20 %. */
+export const RETAIL_MARKUP = WHOLESALE_MARKUP + VENDOR_SUGGESTED_MARKUP
 
 /** Descuento precio de oferta sobre el precio público. */
 export const OFFER_DISCOUNT = 0.1
 
-/** Comisión Wompi: ~2,65 % del monto + $700 COP fijos + IVA 19 % sobre la comisión. */
+/** Comisión Wompi (solo informativa; no se mete en el precio de vitrina). */
 export const WOMPI_VARIABLE_RATE = 0.0265
 export const WOMPI_FIXED_COP = 700
 export const WOMPI_IVA_RATE = 0.19
@@ -20,6 +23,8 @@ export interface CalculatedPrices {
   vendorPrice: number
   publicPrice: number
   salePrice: number
+  ownerMargin: number
+  vendorMargin: number
   retailBase: number
   wompiCommission: number
 }
@@ -38,25 +43,19 @@ export function wompiCommissionCOP(salePrice: number): number {
   return roundCopUp(feeBeforeIva * (1 + WOMPI_IVA_RATE))
 }
 
-/**
- * Precio público: compra + 60 % + comisión Wompi, redondeado al millar superior.
- */
+/** Precio público / sugerido: compra + 50 % (30 % tuyo + 20 % del vendedor). */
 export function calculatePublicPriceFromCost(costPrice: number): number {
   if (!Number.isFinite(costPrice) || costPrice <= 0) return 0
-  const retailBase = costPrice * (1 + RETAIL_MARKUP)
-  const variableWithIva = WOMPI_VARIABLE_RATE * (1 + WOMPI_IVA_RATE)
-  const fixedWithIva = WOMPI_FIXED_COP * (1 + WOMPI_IVA_RATE)
-  const grossedUp = (retailBase + fixedWithIva) / (1 - variableWithIva)
-  return roundCopToThousandUp(grossedUp)
+  return normalizeCop(costPrice * (1 + RETAIL_MARKUP))
 }
 
-/** Precio de oferta: 10 % menos que el público, redondeado al millar superior. */
+/** Precio de oferta: 10 % menos que el público. */
 export function calculateSalePriceFromPublic(publicPrice: number): number {
   if (!Number.isFinite(publicPrice) || publicPrice <= 0) return 0
-  return roundCopToThousandUp(publicPrice * (1 - OFFER_DISCOUNT))
+  return normalizeCop(publicPrice * (1 - OFFER_DISCOUNT))
 }
 
-/** Precio mayorista: compra + 30 %, redondeo superior al peso. */
+/** Precio mayorista: compra + 30 %. */
 export function calculateVendorPriceFromCost(costPrice: number): number {
   if (!Number.isFinite(costPrice) || costPrice <= 0) return 0
   return normalizeCop(costPrice * (1 + WHOLESALE_MARKUP))
@@ -67,16 +66,18 @@ export function calculatePricesFromCost(costPrice: number): CalculatedPrices {
   const vendorPrice = calculateVendorPriceFromCost(normalizedCost)
   const publicPrice = calculatePublicPriceFromCost(normalizedCost)
   const salePrice = calculateSalePriceFromPublic(publicPrice)
-  const retailBase = roundCopUp(normalizedCost * (1 + RETAIL_MARKUP))
-  const wompiCommission = wompiCommissionCOP(publicPrice)
+  const ownerMargin = roundCopUp(vendorPrice - normalizedCost)
+  const vendorMargin = roundCopUp(publicPrice - vendorPrice)
 
   return {
     costPrice: normalizedCost,
     vendorPrice,
     publicPrice,
     salePrice,
-    retailBase,
-    wompiCommission,
+    ownerMargin,
+    vendorMargin,
+    retailBase: publicPrice,
+    wompiCommission: wompiCommissionCOP(publicPrice),
   }
 }
 
@@ -97,8 +98,13 @@ export function isProductOnSale(product: Pick<Product, 'price' | 'sale_price'>):
 
 export function pricingFormulaHint(): string {
   return (
-    'Mayorista = compra + 30 %. Público = compra + 60 % + comisión Wompi ' +
-    `(~${(WOMPI_VARIABLE_RATE * 100).toFixed(2).replace('.', ',')} % + ${WOMPI_FIXED_COP} COP + IVA), ` +
-    `redondeado al millar superior (ej. 31.837 → 32.000). Oferta = público − 10 %.`
+    'Escribes el precio de compra. Mayorista (vendedores) = compra + 30 %. ' +
+    'Sugerido / tienda online = compra + 50 % (tu 30 % + 20 % del vendedor). ' +
+    'Ejemplo: compra $100.000 → vendedor $130.000 → cliente $150.000.'
   )
+}
+
+export function marginPercent(sale: number, cost: number): number | null {
+  if (!Number.isFinite(sale) || sale <= 0) return null
+  return ((sale - cost) / sale) * 100
 }

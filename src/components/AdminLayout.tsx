@@ -24,7 +24,8 @@ export function AdminLayout() {
         <nav>
           {isAdmin && (
             <>
-              <Link to="/admin">Pedidos</Link>
+              <Link to="/admin">Dashboard</Link>
+              <Link to="/admin/pedidos">Pedidos</Link>
               <Link to="/admin/vendedores">Vendedores</Link>
               <Link to="/admin/control-inventario">Inventario</Link>
               <Link to="/admin/ventas-fisicas">Ventas físicas</Link>

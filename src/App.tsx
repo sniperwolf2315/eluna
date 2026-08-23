@@ -13,6 +13,8 @@ import { OrderPaymentPage } from '@/pages/OrderPaymentPage'
 import { AdminHomeRedirect } from '@/components/AdminHomeRedirect'
 import { RequireAdmin } from '@/components/RequireAdmin'
 import { AdminLoginPage } from '@/pages/admin/AdminLoginPage'
+import { AdminOrdersPage } from '@/pages/admin/AdminOrdersPage'
+import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage'
 import { AdminProductsPage } from '@/pages/admin/AdminProductsPage'
 import { AdminCategoriesPage } from '@/pages/admin/AdminCategoriesPage'
 import { AdminSuppliersPage } from '@/pages/admin/AdminSuppliersPage'
@@ -47,6 +49,22 @@ export default function App() {
 
             <Route path="admin" element={<AdminLayout />}>
               <Route index element={<AdminHomeRedirect />} />
+              <Route
+                path="dashboard"
+                element={
+                  <RequireAdmin>
+                    <AdminDashboardPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="pedidos"
+                element={
+                  <RequireAdmin>
+                    <AdminOrdersPage />
+                  </RequireAdmin>
+                }
+              />
               <Route path="inventario" element={<VendorInventoryPage />} />
               <Route path="mi-cartera" element={<VendorWalletPage />} />
               <Route path="apartados" element={<VendorSalesPage />} />

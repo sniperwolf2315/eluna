@@ -108,16 +108,15 @@ Deno.serve(async (req) => {
     }
 
     try {
-      const resendApiKey = Deno.env.get('RESEND_API_KEY')?.trim()
-      if (resendApiKey) {
-        const fromEmail = Deno.env.get('RESEND_FROM_EMAIL')?.trim() || 'onboarding@resend.dev'
-        const orderUrlBase =
-          Deno.env.get('PUBLIC_SITE_URL')?.trim() ||
+      const fullOrder = await fetchOrderForEmail(supabase, order.id)
+      await sendOrderEmail(
+        supabase,
+        fullOrder,
+        'order_paid',
+        Deno.env.get('PUBLIC_SITE_URL')?.trim() ||
           Deno.env.get('WOMPI_REDIRECT_BASE')?.trim() ||
           'https://eluna-7y4.pages.dev'
-        const fullOrder = await fetchOrderForEmail(supabase, order.id)
-        await sendOrderEmail(fullOrder, 'order_paid', resendApiKey, fromEmail, orderUrlBase)
-      }
+      )
     } catch (mailErr) {
       console.warn('wompi-sync-order: no se pudo enviar correo de pago', mailErr)
     }

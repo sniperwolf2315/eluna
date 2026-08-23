@@ -1,30 +1,20 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { formatPrice, MIN_COP, parseOptionalCop } from '@/lib/format'
 import { formatSupabaseError } from '@/lib/supabaseError'
 import {
   fetchCompanySettings,
-  fetchFinancialAccounts,
-  fetchPaymentMethods,
-  fetchTreasuryBalances,
-  fetchWarehouses,
   updateCompanySettings,
-  updateFinancialAccountOpening,
   type CompanySettings,
-  type FinancialAccount,
-  type PaymentMethod,
-  type TreasuryBalance,
-  type Warehouse,
 } from '@/lib/companySettings'
+import { MailSettingsPanel } from '@/components/MailSettingsPanel'
+import { TreasurySettingsPanel } from '@/components/TreasurySettingsPanel'
+import { WarehouseSettingsPanel } from '@/components/WarehouseSettingsPanel'
+import { IconButton } from '@/components/IconButton'
 
-type Tab = 'empresa' | 'bodegas' | 'tesoreria'
+type Tab = 'empresa' | 'correo' | 'bodegas' | 'tesoreria'
 
 export function AdminSettingsPage() {
   const [tab, setTab] = useState<Tab>('empresa')
   const [settings, setSettings] = useState<CompanySettings | null>(null)
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([])
-  const [accounts, setAccounts] = useState<FinancialAccount[]>([])
-  const [methods, setMethods] = useState<PaymentMethod[]>([])
-  const [treasury, setTreasury] = useState<TreasuryBalance[]>([])
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -48,18 +38,8 @@ export function AdminSettingsPage() {
     setLoading(true)
     setError(null)
     try {
-      const [company, wh, acc, pm, tre] = await Promise.all([
-        fetchCompanySettings(),
-        fetchWarehouses(),
-        fetchFinancialAccounts(),
-        fetchPaymentMethods(),
-        fetchTreasuryBalances().catch(() => [] as TreasuryBalance[]),
-      ])
+      const company = await fetchCompanySettings()
       setSettings(company)
-      setWarehouses(wh)
-      setAccounts(acc)
-      setMethods(pm)
-      setTreasury(tre)
       setForm({
         nit: company.nit ?? '',
         legal_name: company.legal_name ?? '',
@@ -116,36 +96,13 @@ export function AdminSettingsPage() {
     }
   }
 
-  async function handleOpening(accountId: string, raw: string) {
-    setError(null)
-    setSuccess(null)
-    const amount = parseOptionalCop(raw)
-    if (amount != null && amount < MIN_COP && amount !== 0) {
-      setError(`El saldo inicial mínimo es ${formatPrice(MIN_COP)} (o cero).`)
-      return
-    }
-    try {
-      await updateFinancialAccountOpening(accountId, amount ?? 0)
-      const tre = await fetchTreasuryBalances().catch(() => [] as TreasuryBalance[])
-      setAccounts((prev) =>
-        prev.map((a) =>
-          a.id === accountId ? { ...a, opening_balance: amount ?? 0 } : a
-        )
-      )
-      setTreasury(tre)
-      setSuccess('Saldo inicial actualizado.')
-    } catch (err) {
-      setError(formatSupabaseError(err))
-    }
-  }
-
   if (loading) return <p>Cargando configuración…</p>
 
   return (
     <div>
       <h1>Configuración</h1>
       <p className="muted">
-        Empresa, bodegas y medios de pago. Usuarios, colores y tallas no se
+        Empresa, correo SMTP, bodegas y medios de pago. Usuarios, colores y tallas no se
         cambian aquí.
       </p>
 
@@ -153,6 +110,7 @@ export function AdminSettingsPage() {
         {(
           [
             ['empresa', 'Empresa'],
+            ['correo', 'Correo / SMTP'],
             ['bodegas', 'Bodegas'],
             ['tesoreria', 'Tesorería'],
           ] as const
@@ -217,13 +175,16 @@ export function AdminSettingsPage() {
             />
           </label>
           <label>
-            Correo
+            Correo (copias de facturas, extractos y movimientos de inventario)
             <input
               type="email"
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
             />
           </label>
+          <p className="muted small">
+            Este correo recibe copias. La cuenta que envía se define en Correo / SMTP.
+          </p>
           <label>
             Régimen tributario
             <input
@@ -262,107 +223,22 @@ export function AdminSettingsPage() {
             </select>
           </label>
           <p className="muted">Moneda: COP. Redondeo actual de la tienda: mínimo $50.</p>
-          <button type="submit" disabled={submitting}>
-            {submitting ? 'Guardando…' : 'Guardar empresa'}
-          </button>
+          <div className="form-actions">
+            <IconButton
+              type="submit"
+              icon="save"
+              variant="primary"
+              label={submitting ? 'Guardando…' : 'Guardar empresa'}
+              busy={submitting}
+              disabled={submitting}
+            />
+          </div>
         </form>
       )}
 
-      {tab === 'bodegas' && (
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Código</th>
-                <th>Nombre</th>
-                <th>Tipo</th>
-                <th>Tienda online</th>
-              </tr>
-            </thead>
-            <tbody>
-              {warehouses.map((w) => (
-                <tr key={w.id}>
-                  <td>{w.code}</td>
-                  <td>{w.name}</td>
-                  <td>{w.kind}</td>
-                  <td>{w.maps_to_store ? 'Sí' : 'No'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="muted">
-            Cada vendedor sigue siendo una ubicación de custodia (sin cambiar
-            tallas ni colores). No se vende desde bodega en tránsito.
-          </p>
-        </div>
-      )}
-
-      {tab === 'tesoreria' && (
-        <>
-          <h2>Cuentas (caja, bancos, billeteras)</h2>
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Cuenta</th>
-                  <th>Tipo</th>
-                  <th>Saldo inicial</th>
-                  <th>Saldo actual</th>
-                </tr>
-              </thead>
-              <tbody>
-                {accounts.map((a) => (
-                  <tr key={a.id}>
-                    <td>{a.name}</td>
-                    <td>{a.kind}</td>
-                    <td>
-                      <input
-                        defaultValue={a.opening_balance || ''}
-                        inputMode="numeric"
-                        aria-label={`Saldo inicial ${a.name}`}
-                        onBlur={(e) => handleOpening(a.id, e.target.value)}
-                      />
-                    </td>
-                    <td>
-                      {formatPrice(
-                        treasury.find((t) => t.id === a.id)?.balance ?? a.opening_balance
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <h2>Medios de pago</h2>
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Medio</th>
-                  <th>Cuenta</th>
-                  <th>Crédito</th>
-                </tr>
-              </thead>
-              <tbody>
-                {methods.map((m) => (
-                  <tr key={m.id}>
-                    <td>{m.name}</td>
-                    <td>
-                      {accounts.find((a) => a.id === m.financial_account_id)?.name ??
-                        (m.is_credit ? 'Cartera' : '—')}
-                    </td>
-                    <td>{m.is_credit ? 'Sí' : 'No'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="muted">
-            Efectivo, Nequi y bancos no se mezclan. El pago mixto se conectará
-            en ventas.
-          </p>
-        </>
-      )}
+      {tab === 'correo' && <MailSettingsPanel />}
+      {tab === 'bodegas' && <WarehouseSettingsPanel />}
+      {tab === 'tesoreria' && <TreasurySettingsPanel />}
     </div>
   )
 }

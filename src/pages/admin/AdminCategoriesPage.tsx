@@ -7,6 +7,7 @@ import {
 } from '@/lib/admin'
 import { buildCategoryTree, getChildren } from '@/lib/categories'
 import { formatSupabaseError } from '@/lib/supabaseError'
+import { IconButton } from '@/components/IconButton'
 import type { Category } from '@/types/database'
 
 function nextSortOrder(categories: Category[], parentId: string | null): number {
@@ -148,19 +149,18 @@ export function AdminCategoriesPage() {
             <p className="muted small">/{cat.slug}</p>
           </div>
           <div className="admin-card-actions">
-            <button
-              type="button"
-              className="btn btn-ghost"
+            <IconButton
+              icon="folderPlus"
+              label={`Nueva subcategoría de ${cat.name}`}
               onClick={() => startSubcategory(cat)}
-            >
-              + Subcategoría
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={() => startEdit(cat)}>
-              Editar
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={() => handleDelete(cat.id)}>
-              Eliminar
-            </button>
+            />
+            <IconButton icon="edit" label={`Editar ${cat.name}`} onClick={() => startEdit(cat)} />
+            <IconButton
+              icon="trash"
+              variant="danger"
+              label={`Eliminar ${cat.name}`}
+              onClick={() => handleDelete(cat.id)}
+            />
           </div>
         </div>
 
@@ -179,20 +179,17 @@ export function AdminCategoriesPage() {
                     <span className="muted small">/{child.slug}</span>
                   </div>
                   <div className="admin-card-actions">
-                    <button
-                      type="button"
-                      className="btn btn-ghost"
+                    <IconButton
+                      icon="edit"
+                      label={`Editar ${child.name}`}
                       onClick={() => startEdit(child)}
-                    >
-                      Editar
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost"
+                    />
+                    <IconButton
+                      icon="trash"
+                      variant="danger"
+                      label={`Eliminar ${child.name}`}
                       onClick={() => handleDelete(child.id)}
-                    >
-                      Eliminar
-                    </button>
+                    />
                   </div>
                 </li>
               ))}
@@ -217,22 +214,21 @@ export function AdminCategoriesPage() {
     <div>
       <div className="section-header">
         <h1>Categorías</h1>
-        <button
-          type="button"
-          className="btn btn-primary"
+        <IconButton
+          icon={showForm && !editingId ? 'cancel' : 'plus'}
+          variant={showForm && !editingId ? 'ghost' : 'primary'}
+          label={showForm && !editingId ? 'Cancelar' : 'Nueva categoría principal'}
           onClick={() => {
             if (showForm && !editingId) resetForm()
             else startCreatePrincipal()
           }}
-        >
-          {showForm && !editingId ? 'Cancelar' : '+ Categoría principal'}
-        </button>
+        />
       </div>
 
       <p className="muted small">
-        Usa <strong>+ Categoría principal</strong> para una categoría de primer nivel. Para
-        subcategorías, pulsa <strong>+ Subcategoría</strong> en la categoría padre. Las
-        subcategorías se muestran en una lista desplegable para no saturar la pantalla.
+        Usa el botón + para una categoría de primer nivel. Para subcategorías, pulsa el icono de
+        carpeta en la categoría padre. Las subcategorías se muestran en una lista desplegable para
+        no saturar la pantalla.
       </p>
 
       {showForm && (
@@ -272,12 +268,15 @@ export function AdminCategoriesPage() {
           {formError && <p className="error-text">{formError}</p>}
 
           <div className="form-actions">
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'Guardando…' : editingId ? 'Actualizar' : 'Crear'}
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={resetForm}>
-              Cancelar
-            </button>
+            <IconButton
+              type="submit"
+              icon={editingId ? 'save' : 'plus'}
+              variant="primary"
+              label={submitting ? 'Guardando…' : editingId ? 'Actualizar categoría' : 'Crear categoría'}
+              busy={submitting}
+              disabled={submitting}
+            />
+            <IconButton icon="cancel" label="Cancelar" onClick={resetForm} />
           </div>
         </form>
       )}

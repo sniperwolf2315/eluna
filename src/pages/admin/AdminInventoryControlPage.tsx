@@ -17,6 +17,7 @@ import {
   type InventoryOverviewLine,
   type KardexRow,
 } from '@/lib/inventoryControl'
+import { emailResultNote, sendVendorInventoryEmail } from '@/lib/accountEmails'
 import type { Product } from '@/types/database'
 
 type Tab = 'overview' | 'entry' | 'transfer' | 'history' | 'kardex'
@@ -159,7 +160,35 @@ export function AdminInventoryControlPage() {
         toVendorId: toLocation === 'vendor' ? toVendorId : null,
         notes,
       })
-      setSuccess('Movimiento registrado correctamente.')
+      const mailErrors: string[] = []
+      if (toLocation === 'vendor' && toVendorId) {
+        const err = await sendVendorInventoryEmail({
+          kind: 'entrega',
+          vendorId: toVendorId,
+          productId: selectedLine.product_id,
+          variantId: selectedLine.variant_id,
+          quantity: qty,
+          notes,
+        })
+        if (err) mailErrors.push(err)
+      }
+      if (fromLocation === 'vendor' && fromVendorId) {
+        const err = await sendVendorInventoryEmail({
+          kind: 'devolucion',
+          vendorId: fromVendorId,
+          productId: selectedLine.product_id,
+          variantId: selectedLine.variant_id,
+          quantity: qty,
+          notes,
+        })
+        if (err) mailErrors.push(err)
+      }
+      setSuccess(
+        emailResultNote(
+          mailErrors[0] ?? null,
+          'Movimiento registrado. Si afectó a un vendedor, se envió el resumen de inventario y cartera.'
+        )
+      )
       setQuantity('1')
       setNotes('')
       await load()

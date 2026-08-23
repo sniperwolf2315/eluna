@@ -1,5 +1,6 @@
 import type { ProductInput } from '@/lib/admin'
 import { createProduct } from '@/lib/admin'
+import { calculatePricesFromCost } from '@/lib/pricing'
 import type { SizeScheme } from '@/lib/sizes'
 import type { DispatchMode } from '@/types/database'
 
@@ -110,12 +111,16 @@ export async function importBulkProducts(
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]
+    const calculated =
+      row.costPrice != null && row.costPrice > 0
+        ? calculatePricesFromCost(row.costPrice)
+        : null
     const input: ProductInput = {
       name: row.name,
       description: row.description,
-      price: row.price,
+      price: calculated?.publicPrice ?? row.price,
       costPrice: row.costPrice,
-      vendorPrice: row.vendorPrice,
+      vendorPrice: calculated?.vendorPrice ?? row.vendorPrice,
       salePrice: row.salePrice,
       stock: row.stock,
       categoryId: row.categoryId,
