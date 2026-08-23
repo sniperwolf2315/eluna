@@ -54,6 +54,10 @@ export interface Warehouse {
 
 export type WarehouseKind = 'store' | 'physical' | 'transit' | 'damaged' | 'reserved'
 
+export function warehouseAcceptsVendors(w: Pick<Warehouse, 'is_active' | 'maps_to_store' | 'kind'>): boolean {
+  return w.is_active && !w.maps_to_store && w.kind !== 'transit' && w.kind !== 'damaged'
+}
+
 export function settingsCodeFromName(name: string): string {
   const base = slugify(name)
     .replace(/-/g, '_')
@@ -143,7 +147,12 @@ export async function createWarehouse(input: {
   servesAsCatalog?: boolean
   vendorIds?: string[]
 }): Promise<Warehouse> {
-  const servesAsCatalog = input.kind === 'physical' && Boolean(input.servesAsCatalog)
+  const servesAsCatalog =
+    warehouseAcceptsVendors({
+      is_active: true,
+      maps_to_store: input.kind === 'store' ? Boolean(input.mapsToStore) : false,
+      kind: input.kind,
+    }) && Boolean(input.servesAsCatalog)
   const { data, error } = await supabase
     .from('warehouses')
     .insert({
@@ -184,7 +193,12 @@ export async function updateWarehouse(
     vendorIds: string[]
   }
 ): Promise<Warehouse> {
-  const servesAsCatalog = patch.kind === 'physical' && patch.servesAsCatalog
+  const servesAsCatalog =
+    warehouseAcceptsVendors({
+      is_active: patch.isActive,
+      maps_to_store: patch.kind === 'store' ? patch.mapsToStore : false,
+      kind: patch.kind,
+    }) && patch.servesAsCatalog
   const { data, error } = await supabase
     .from('warehouses')
     .update({
@@ -224,6 +238,14 @@ export async function deleteWarehouse(id: string): Promise<'deleted' | 'deactiva
   const { error: upErr } = await supabase.from('warehouses').update({ is_active: false }).eq('id', id)
   if (upErr) throw upErr
   return 'deactivated'
+}
+
+export async function saveVendorWarehouseAccess(vendorId: string, warehouseIds: string[]): Promise<void> {
+  const { error } = await supabase.rpc('save_vendor_warehouse_access', {
+    p_vendor_id: vendorId,
+    p_warehouse_ids: warehouseIds,
+  })
+  if (error) throw error
 }
 
 export async function fetchFinancialAccounts(): Promise<FinancialAccount[]> {

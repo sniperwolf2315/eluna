@@ -6,6 +6,7 @@ import {
   fetchWarehouses,
   settingsCodeFromName,
   updateWarehouse,
+  warehouseAcceptsVendors,
   type Warehouse,
   type WarehouseKind,
 } from '@/lib/companySettings'
@@ -97,7 +98,7 @@ export function WarehouseSettingsPanel() {
       setError('El nombre de la bodega es obligatorio.')
       return
     }
-    if (form.kind === 'physical' && form.servesAsCatalog && form.vendorIds.length === 0) {
+    if (warehouseAcceptsVendors({ is_active: true, maps_to_store: form.mapsToStore, kind: form.kind }) && form.servesAsCatalog && form.vendorIds.length === 0) {
       setError('Marca al menos un vendedor para que vea este catálogo, o desmarca «Es catálogo para vendedores».')
       return
     }
@@ -160,7 +161,11 @@ export function WarehouseSettingsPanel() {
 
   if (loading) return <p>Cargando bodegas…</p>
 
-  const catalogForm = form.kind === 'physical'
+  const catalogForm = warehouseAcceptsVendors({
+    is_active: true,
+    maps_to_store: form.kind === 'store' ? form.mapsToStore : false,
+    kind: form.kind,
+  })
   const vendorNames = (ids: string[]) =>
     ids
       .map((id) => vendors.find((v) => v.vendor_id === id))
@@ -175,9 +180,8 @@ export function WarehouseSettingsPanel() {
       <form className="admin-form admin-form-wide" onSubmit={handleSave}>
         <h2>{editingId ? 'Editar bodega' : 'Nueva bodega'}</h2>
         <p className="muted small">
-          Una bodega física no aparece en la tienda online. Si la marcas como catálogo, solo los
-          vendedores tildados la verán. Mientras ninguna bodega sea catálogo, todos los vendedores
-          siguen viendo el catálogo compartido.
+          Una bodega concreta (por nombre) puede ser catálogo. Tilda los vendedores que la ven.
+          La tienda online, tránsito y dañado no se asignan.
         </p>
         <label>
           Nombre
@@ -209,12 +213,18 @@ export function WarehouseSettingsPanel() {
             value={form.kind}
             onChange={(e) => {
               const kind = e.target.value as WarehouseKind
+              const mapsToStore = kind === 'store' ? form.mapsToStore : false
+              const accepts = warehouseAcceptsVendors({
+                is_active: true,
+                maps_to_store: mapsToStore,
+                kind,
+              })
               setForm({
                 ...form,
                 kind,
                 mapsToStore: false,
-                servesAsCatalog: kind === 'physical' ? form.servesAsCatalog : false,
-                vendorIds: kind === 'physical' ? form.vendorIds : [],
+                servesAsCatalog: accepts ? form.servesAsCatalog : false,
+                vendorIds: accepts ? form.vendorIds : [],
               })
             }}
           >
