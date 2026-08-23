@@ -116,37 +116,30 @@ export function VendorApartadoForm({
   )
 }
 
-export function VendorPriceBlock({
-  mode,
-  line,
-}: {
-  mode: 'catalog' | 'inventory'
-  line: VendorCatalogLine
-}) {
-  if (mode === 'catalog') {
-    const suggested = vendorSuggestedPrice(line)
-    const offer =
-      line.sale_price != null && line.sale_price > 0 && line.sale_price < suggested
-        ? line.sale_price
-        : null
-    return (
-      <p>
-        <span className="muted small">Precio sugerido: </span>
-        {offer ? (
-          <>
-            <s className="muted">{formatPrice(suggested)}</s> {formatPrice(offer)}
-          </>
-        ) : (
-          formatPrice(suggested)
-        )}
-      </p>
-    )
-  }
-
+export function VendorPriceBlock({ line }: { line: VendorCatalogLine }) {
+  const suggested = vendorSuggestedPrice(line)
+  const offer =
+    line.sale_price != null && line.sale_price > 0 && line.sale_price < suggested
+      ? line.sale_price
+      : null
   return (
-    <p>
-      <span className="muted small">Valor de compra: </span>
-      {formatPrice(line.unit_cost)}
-    </p>
+    <ul className="accounting-breakdown vendor-stock-breakdown">
+      <li>
+        <span>Valor de compra</span>
+        <strong>{formatPrice(line.unit_cost)}</strong>
+      </li>
+      <li>
+        <span>Precio sugerido</span>
+        <strong>
+          {offer ? (
+            <>
+              <s className="muted">{formatPrice(suggested)}</s> {formatPrice(offer)}
+            </>
+          ) : (
+            formatPrice(suggested)
+          )}
+        </strong>
+      </li>
+    </ul>
   )
 }
