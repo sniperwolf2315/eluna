@@ -101,7 +101,7 @@ begin
   v_user := nullif(trim(coalesce(p_smtp_user, '')), '');
   v_secure := coalesce(nullif(trim(coalesce(p_smtp_secure, '')), ''), 'starttls');
   v_port := coalesce(p_smtp_port, 587);
-  v_password := nullif(trim(coalesce(p_smtp_password, '')), '');
+  v_password := nullif(regexp_replace(trim(coalesce(p_smtp_password, '')), '[[:space:]]+', '', 'g'), '');
 
   if v_from_name is null then
     v_from_name := 'ELUNA';

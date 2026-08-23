@@ -8,8 +8,12 @@ import {
 } from '@/lib/mailSettings'
 import { IconButton } from '@/components/IconButton'
 
+function normalizeSmtpPassword(value: string): string {
+  return value.replace(/[\s\u00a0\u200b]+/g, '')
+}
+
 const PRESETS: Record<string, { host: string; port: number; secure: SmtpSecure }> = {
-  gmail: { host: 'smtp.gmail.com', port: 587, secure: 'starttls' },
+  gmail: { host: 'smtp.gmail.com', port: 465, secure: 'ssl' },
   outlook: { host: 'smtp.office365.com', port: 587, secure: 'starttls' },
   zoho: { host: 'smtp.zoho.com', port: 587, secure: 'starttls' },
 }
@@ -21,6 +25,7 @@ export function MailSettingsPanel() {
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
   const [passwordSet, setPasswordSet] = useState(false)
+  const [editingPassword, setEditingPassword] = useState(false)
   const [testTo, setTestTo] = useState('')
   const [form, setForm] = useState({
     from_name: 'ELUNA',
@@ -39,6 +44,7 @@ export function MailSettingsPanel() {
     try {
       const mail = await fetchMailSettings()
       setPasswordSet(mail.password_set)
+      setEditingPassword(!mail.password_set)
       setForm({
         from_name: mail.from_name || 'ELUNA',
         from_email: mail.from_email ?? '',
@@ -79,19 +85,40 @@ export function MailSettingsPanel() {
     setSuccess(null)
     try {
       const port = Number.parseInt(form.smtp_port, 10)
+      const nextPassword = editingPassword ? normalizeSmtpPassword(form.smtp_password) : ''
+      if (editingPassword && form.smtp_enabled && !nextPassword) {
+        setError('Pega la contraseña de aplicación o cancela la edición para dejar la que ya está guardada.')
+        setSaving(false)
+        return
+      }
+      if (editingPassword && form.smtp_enabled && nextPassword) {
+        const gmail = /gmail\.com$/i.test(form.smtp_host)
+        if (gmail && nextPassword.length !== 16) {
+          setError(
+            `Gmail espera 16 letras. Pegaste ${nextPassword.length} (los espacios no cuentan). Copia de nuevo la clave completa.`
+          )
+          setSaving(false)
+          return
+        }
+      }
       const saved = await saveMailSettings({
         fromName: form.from_name,
         fromEmail: form.from_email,
         smtpHost: form.smtp_host,
         smtpPort: Number.isFinite(port) ? port : 587,
         smtpUser: form.smtp_user,
-        smtpPassword: form.smtp_password,
+        smtpPassword: nextPassword,
         smtpSecure: form.smtp_secure,
         smtpEnabled: form.smtp_enabled,
       })
       setPasswordSet(saved.password_set)
+      setEditingPassword(false)
       setForm((prev) => ({ ...prev, smtp_password: '' }))
-      setSuccess('Datos SMTP guardados. Las facturas y avisos usarán esta cuenta.')
+      setSuccess(
+        nextPassword
+          ? 'Contraseña de aplicación guardada. El resto de datos SMTP no se tocó de más.'
+          : 'Datos SMTP guardados. La contraseña anterior se conservó.'
+      )
     } catch (err) {
       setError(formatSupabaseError(err))
     } finally {
@@ -122,8 +149,8 @@ export function MailSettingsPanel() {
       <form className="admin-form admin-form-wide" onSubmit={handleSave}>
         <p className="muted">
           Esta es la cuenta que <strong>envía</strong> facturas, extractos y avisos. El correo de
-          Empresa (pestaña Empresa) recibe copia. Con Gmail usa una contraseña de aplicación, no la
-          de ingreso.
+          Empresa (pestaña Empresa) recibe copia. Con Gmail: marca «Usar SMTP», usuario = el correo
+          completo (holaeluna@gmail.com), puerto 465 SSL y una contraseña de aplicación (16 letras).
         </p>
         <label className="admin-check">
           <input
@@ -200,17 +227,58 @@ export function MailSettingsPanel() {
             required={form.smtp_enabled}
           />
         </label>
-        <label>
-          Contraseña SMTP {passwordSet ? '(ya hay una guardada; déjalo vacío para no cambiarla)' : ''}
-          <input
-            type="password"
-            value={form.smtp_password}
-            onChange={(e) => setForm({ ...form, smtp_password: e.target.value })}
-            placeholder={passwordSet ? '••••••••' : 'Contraseña o clave de aplicación'}
-            autoComplete="new-password"
-            required={form.smtp_enabled && !passwordSet}
-          />
-        </label>
+        <div className="smtp-password-block">
+          <span className="smtp-password-label">Contraseña SMTP (clave de aplicación de Gmail)</span>
+          {passwordSet && !editingPassword ? (
+            <div className="smtp-password-row">
+              <p className="smtp-password-status">Guardada. No se cambia al guardar el resto del formulario.</p>
+              <IconButton
+                type="button"
+                icon="edit"
+                variant="ghost"
+                label="Editar contraseña"
+                onClick={() => {
+                  setEditingPassword(true)
+                  setForm((prev) => ({ ...prev, smtp_password: '' }))
+                  setError(null)
+                  setSuccess(null)
+                }}
+              />
+            </div>
+          ) : (
+            <>
+              <div className="smtp-password-row">
+                <input
+                  type="text"
+                  name="eluna-smtp-app-password"
+                  value={form.smtp_password}
+                  onChange={(e) => setForm({ ...form, smtp_password: e.target.value })}
+                  placeholder="xxxx xxxx xxxx xxxx  (tal como la muestra Gmail)"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  required={form.smtp_enabled}
+                />
+                {passwordSet && (
+                  <IconButton
+                    type="button"
+                    icon="cancel"
+                    variant="ghost"
+                    label="Cancelar edición"
+                    onClick={() => {
+                      setEditingPassword(false)
+                      setForm((prev) => ({ ...prev, smtp_password: '' }))
+                    }}
+                  />
+                )}
+              </div>
+              <p className="muted small">
+                Pégala con espacios, igual que Gmail. Al guardar se quedan solo las letras
+                ({normalizeSmtpPassword(form.smtp_password).length} de 16).
+              </p>
+            </>
+          )}
+        </div>
         <IconButton
           type="submit"
           icon="save"
