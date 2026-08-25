@@ -22,6 +22,10 @@ import {
   ledgerTypeLabel,
   type VendorAccountingLedgerEntry,
 } from '@/lib/vendorWallet'
+import {
+  fetchInventoryValuation,
+  type InventoryValuation,
+} from '@/lib/inventoryControl'
 import type { Supplier } from '@/types/database'
 
 type AccountingTab = 'live' | 'weekly' | 'monthly'
@@ -51,6 +55,7 @@ export function AdminAccountingPage() {
   const [expenseSupplierId, setExpenseSupplierId] = useState('')
   const [vendorLedger, setVendorLedger] = useState<VendorAccountingLedgerEntry[]>([])
   const [vendorLedgerFilter, setVendorLedgerFilter] = useState('')
+  const [inventoryValue, setInventoryValue] = useState<InventoryValuation | null>(null)
 
   async function load() {
     setLoading(true)
@@ -64,10 +69,16 @@ export function AdminAccountingPage() {
       setReport(data)
       setSuppliers(sups.filter((s) => s.is_active))
       setVendorLedger(ledger)
+      try {
+        setInventoryValue(await fetchInventoryValuation())
+      } catch {
+        setInventoryValue(null)
+      }
     } catch (err) {
       setError(formatSupabaseError(err))
       setReport(null)
       setVendorLedger([])
+      setInventoryValue(null)
     } finally {
       setLoading(false)
     }
@@ -334,6 +345,39 @@ export function AdminAccountingPage() {
                   <strong>{formatPrice(owedToMe(summary))}</strong>
                 </li>
               </ul>
+            </div>
+
+            <div className="admin-card">
+              <h2>Mercancía por bodega</h2>
+              <p className="muted small">
+                Saldo actual valorado al precio de compra. No depende del filtro de fechas.
+              </p>
+              {!inventoryValue ? (
+                <p className="muted">No se pudo calcular el valor de inventario.</p>
+              ) : (
+                <ul className="accounting-breakdown">
+                  {inventoryValue.warehouses.map((w) => (
+                    <li key={w.warehouse_id}>
+                      <span>
+                        {w.name}
+                        <span className="muted"> · {w.quantity} uds.</span>
+                      </span>
+                      <strong>{formatPrice(w.value)}</strong>
+                    </li>
+                  ))}
+                  <li>
+                    <span>
+                      En vendedores
+                      <span className="muted"> · {inventoryValue.vendors.quantity} uds.</span>
+                    </span>
+                    <strong>{formatPrice(inventoryValue.vendors.value)}</strong>
+                  </li>
+                  <li>
+                    <span>Total mercancía</span>
+                    <strong>{formatPrice(inventoryValue.total_value)}</strong>
+                  </li>
+                </ul>
+              )}
             </div>
 
             <div className="admin-card">

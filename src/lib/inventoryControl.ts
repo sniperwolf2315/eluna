@@ -26,20 +26,56 @@ export interface InventoryVendorStock {
   quantity: number
 }
 
+export interface InventoryWarehouse {
+  id: string
+  code: string
+  name: string
+  maps_to_store: boolean
+  is_active: boolean
+}
+
+export interface InventoryWarehouseStock {
+  warehouse_id: string
+  code: string
+  name: string
+  maps_to_store: boolean
+  quantity: number
+}
+
 export interface InventoryOverviewLine {
   product_id: string
   variant_id: string | null
   product_name: string
   size_label: string
   color_label: string
+  cost_price?: number | null
   store_quantity: number
+  physical_quantity?: number
   vendor_stocks: InventoryVendorStock[]
+  warehouse_stocks?: InventoryWarehouseStock[]
   total_quantity: number
 }
 
 export interface InventoryOverview {
   vendors: { vendor_id: string; vendor_name: string }[]
+  warehouses?: InventoryWarehouse[]
   lines: InventoryOverviewLine[]
+}
+
+export interface InventoryValuationWarehouse {
+  warehouse_id: string
+  code: string
+  name: string
+  maps_to_store: boolean
+  quantity: number
+  value: number
+}
+
+export interface InventoryValuation {
+  warehouses: InventoryValuationWarehouse[]
+  vendors: { quantity: number; value: number }
+  total_quantity: number
+  total_value: number
 }
 
 export interface InventoryMovement {
@@ -123,10 +159,112 @@ export function movementSummary(m: InventoryMovement): string {
   return `${from} → ${to}`
 }
 
+export function overviewWarehouses(overview: InventoryOverview): InventoryWarehouse[] {
+  if (overview.warehouses && overview.warehouses.length > 0) {
+    return overview.warehouses.filter((w) => w.is_active !== false)
+  }
+  return [
+    {
+      id: 'store',
+      code: 'TIENDA_ONLINE',
+      name: 'Tienda virtual',
+      maps_to_store: true,
+      is_active: true,
+    },
+  ]
+}
+
+export function warehouseQuantityForLine(
+  line: InventoryOverviewLine,
+  warehouse: Pick<InventoryWarehouse, 'id' | 'maps_to_store'>
+): number {
+  if (warehouse.maps_to_store) return line.store_quantity
+  return line.warehouse_stocks?.find((s) => s.warehouse_id === warehouse.id)?.quantity ?? 0
+}
+
+export function vendorQuantityForLine(line: InventoryOverviewLine): number {
+  return line.vendor_stocks.reduce((sum, v) => sum + v.quantity, 0)
+}
+
+export function lineCostPrice(
+  line: InventoryOverviewLine,
+  costByProduct?: Map<string, number>
+): number {
+  const fromLine = Number(line.cost_price)
+  if (Number.isFinite(fromLine) && fromLine > 0) return fromLine
+  const fromMap = costByProduct?.get(line.product_id)
+  return fromMap != null && Number.isFinite(fromMap) && fromMap > 0 ? fromMap : 0
+}
+
+export function lineMerchandiseValue(
+  line: InventoryOverviewLine,
+  costByProduct?: Map<string, number>
+): number {
+  const cost = lineCostPrice(line, costByProduct)
+  return cost > 0 ? cost * line.total_quantity : 0
+}
+
+export function summarizeInventoryValuation(
+  overview: InventoryOverview,
+  costByProduct?: Map<string, number>
+): InventoryValuation {
+  const warehouses = overviewWarehouses(overview).map((w) => {
+    let quantity = 0
+    let value = 0
+    for (const line of overview.lines) {
+      const qty = warehouseQuantityForLine(line, w)
+      quantity += qty
+      value += qty * lineCostPrice(line, costByProduct)
+    }
+    return {
+      warehouse_id: w.id,
+      code: w.code,
+      name: w.name,
+      maps_to_store: w.maps_to_store,
+      quantity,
+      value,
+    }
+  })
+
+  let vendorQty = 0
+  let vendorValue = 0
+  for (const line of overview.lines) {
+    const qty = vendorQuantityForLine(line)
+    vendorQty += qty
+    vendorValue += qty * lineCostPrice(line, costByProduct)
+  }
+
+  return {
+    warehouses,
+    vendors: { quantity: vendorQty, value: vendorValue },
+    total_quantity: warehouses.reduce((sum, w) => sum + w.quantity, 0) + vendorQty,
+    total_value: warehouses.reduce((sum, w) => sum + w.value, 0) + vendorValue,
+  }
+}
+
 export async function fetchInventoryOverview(): Promise<InventoryOverview> {
   const { data, error } = await supabase.rpc('get_inventory_overview')
   if (error) throw error
   return data as InventoryOverview
+}
+
+export async function fetchInventoryValuation(): Promise<InventoryValuation> {
+  const { data, error } = await supabase.rpc('get_inventory_valuation')
+  if (!error && data) return data as InventoryValuation
+
+  const overview = await fetchInventoryOverview()
+  const costByProduct = new Map<string, number>()
+  const needsCost = overview.lines.some((line) => !(Number(line.cost_price) > 0))
+  if (needsCost) {
+    const { data: products } = await supabase.from('products').select('id, cost_price').eq('is_active', true)
+    for (const product of products ?? []) {
+      const cost = Number((product as { cost_price?: number | null }).cost_price)
+      if (Number.isFinite(cost) && cost > 0) {
+        costByProduct.set((product as { id: string }).id, cost)
+      }
+    }
+  }
+  return summarizeInventoryValuation(overview, costByProduct)
 }
 
 export async function transferInventory(input: {

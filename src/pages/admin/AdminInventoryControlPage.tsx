@@ -2,15 +2,20 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { fetchAdminProducts } from '@/lib/admin'
 import { variantOptionLabel } from '@/lib/variants'
 import { formatSupabaseError } from '@/lib/supabaseError'
-import { parseOptionalCop } from '@/lib/format'
+import { formatPrice, parseOptionalCop } from '@/lib/format'
 import {
   applyInventoryEntry,
   fetchInventoryKardex,
   fetchInventoryMovements,
   fetchInventoryOverview,
+  lineCostPrice,
+  lineMerchandiseValue,
   movementKindLabel,
   movementSummary,
+  overviewWarehouses,
+  summarizeInventoryValuation,
   transferInventory,
+  warehouseQuantityForLine,
   type InventoryLocation,
   type InventoryMovement,
   type InventoryMovementKind,
@@ -75,6 +80,21 @@ export function AdminInventoryControlPage() {
 
   const selectedLine = overview?.lines.find((l) => lineKey(l) === selectedLineKey) ?? null
 
+  const costByProduct = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const product of products) {
+      if (product.cost_price != null && product.cost_price > 0) {
+        map.set(product.id, product.cost_price)
+      }
+    }
+    return map
+  }, [products])
+
+  const warehouses = useMemo(
+    () => (overview ? overviewWarehouses(overview) : []),
+    [overview]
+  )
+
   const filteredLines = useMemo(() => {
     if (!overview) return []
     const q = search.trim().toLowerCase()
@@ -86,6 +106,11 @@ export function AdminInventoryControlPage() {
         l.color_label.toLowerCase().includes(q)
     )
   }, [overview, search])
+
+  const overviewValuation = useMemo(() => {
+    if (!overview) return null
+    return summarizeInventoryValuation({ ...overview, lines: filteredLines }, costByProduct)
+  }, [overview, filteredLines, costByProduct])
 
   const maxTransferQty = useMemo(() => {
     if (!selectedLine) return 0
@@ -268,8 +293,9 @@ export function AdminInventoryControlPage() {
         <h1>Inventario</h1>
       </div>
       <p className="muted">
-        Control de existencias por talla y color. El saldo no se edita a mano: entra con compra o
-        entrada inicial, se mueve con traslados y baja con ajustes.
+        Existencias por talla, color y bodega. El valor de mercancía usa el precio de compra del
+        producto. El saldo no se edita a mano: entra con compra o entrada inicial, se mueve con
+        traslados y baja con ajustes.
       </p>
 
       <div className="admin-tabs">
@@ -312,44 +338,112 @@ export function AdminInventoryControlPage() {
           {filteredLines.length === 0 ? (
             <p className="muted">No hay inventario registrado.</p>
           ) : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Producto</th>
-                    <th>Variante</th>
-                    <th>Tienda virtual</th>
-                    <th>Vendedores</th>
-                    <th>Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredLines.map((line) => (
-                    <tr key={lineKey(line)}>
-                      <td>{line.product_name}</td>
-                      <td>{variantLabel(line)}</td>
-                      <td>{line.store_quantity}</td>
-                      <td>
-                        {line.vendor_stocks.length === 0 ? (
-                          <span className="muted">—</span>
-                        ) : (
-                          <ul className="inventory-vendor-list">
-                            {line.vendor_stocks.map((v) => (
-                              <li key={v.vendor_id}>
-                                {v.vendor_name}: <strong>{v.quantity}</strong>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </td>
-                      <td>
-                        <strong>{line.total_quantity}</strong>
+            <>
+              {overviewValuation && (
+                <>
+                  <p className="muted small inventory-value-summary">
+                    Valor total de mercancía (precio de compra):{' '}
+                    <strong>{formatPrice(overviewValuation.total_value)}</strong>
+                    {' · '}
+                    {overviewValuation.total_quantity} uds.
+                  </p>
+                  <p className="muted small inventory-value-by-warehouse">
+                    {overviewValuation.warehouses.map((w, i) => (
+                      <span key={w.warehouse_id}>
+                        {i > 0 ? ' · ' : ''}
+                        {w.name}: <strong>{formatPrice(w.value)}</strong> ({w.quantity} uds.)
+                      </span>
+                    ))}
+                    {' · '}
+                    Vendedores: <strong>{formatPrice(overviewValuation.vendors.value)}</strong> (
+                    {overviewValuation.vendors.quantity} uds.)
+                  </p>
+                </>
+              )}
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Producto</th>
+                      <th>Variante</th>
+                      {warehouses.map((w) => (
+                        <th key={w.id} className="num">
+                          {w.name}
+                        </th>
+                      ))}
+                      <th>Vendedores</th>
+                      <th className="num">Total</th>
+                      <th className="num">Valor (compra)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredLines.map((line) => {
+                      const cost = lineCostPrice(line, costByProduct)
+                      const value = lineMerchandiseValue(line, costByProduct)
+                      return (
+                        <tr key={lineKey(line)}>
+                          <td>{line.product_name}</td>
+                          <td>{variantLabel(line)}</td>
+                          {warehouses.map((w) => (
+                            <td key={w.id} className="num">
+                              {warehouseQuantityForLine(line, w)}
+                            </td>
+                          ))}
+                          <td>
+                            {line.vendor_stocks.length === 0 ? (
+                              <span className="muted">—</span>
+                            ) : (
+                              <ul className="inventory-vendor-list">
+                                {line.vendor_stocks.map((v) => (
+                                  <li key={v.vendor_id}>
+                                    {v.vendor_name}: <strong>{v.quantity}</strong>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </td>
+                          <td className="num">
+                            <strong>{line.total_quantity}</strong>
+                          </td>
+                          <td className="num">
+                            {cost > 0 ? (
+                              <strong>{formatPrice(value)}</strong>
+                            ) : (
+                              <span className="muted">Sin precio de compra</span>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td colSpan={2}>Unidades</td>
+                      {overviewValuation?.warehouses.map((w) => (
+                        <td key={w.warehouse_id} className="num">
+                          {w.quantity}
+                        </td>
+                      ))}
+                      <td className="num">{overviewValuation?.vendors.quantity ?? 0}</td>
+                      <td className="num">{overviewValuation?.total_quantity ?? 0}</td>
+                      <td className="num">{formatPrice(overviewValuation?.total_value ?? 0)}</td>
+                    </tr>
+                    <tr>
+                      <td colSpan={2}>Valor (compra)</td>
+                      {overviewValuation?.warehouses.map((w) => (
+                        <td key={`${w.warehouse_id}-value`} className="num">
+                          {formatPrice(w.value)}
+                        </td>
+                      ))}
+                      <td className="num">{formatPrice(overviewValuation?.vendors.value ?? 0)}</td>
+                      <td colSpan={2} className="num">
+                        {formatPrice(overviewValuation?.total_value ?? 0)}
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </tfoot>
+                </table>
+              </div>
+            </>
           )}
         </>
       )}
