@@ -29,7 +29,7 @@ export function isProductInNovelties(
   product: Product,
   maxDays: number = NOVELTIES_MAX_DAYS
 ): boolean {
-  if (!product.is_active || getAvailableStock(product) <= 0) return false
+  if (!product.is_active || product.listed_in_store === false || getAvailableStock(product) <= 0) return false
   const since = new Date()
   since.setDate(since.getDate() - maxDays)
   return new Date(productNoveltyAt(product)) >= since
@@ -63,6 +63,15 @@ export function getAvailableStock(product: Product): number {
   return product.stock
 }
 
+/** Productos de la vitrina Eluna: activos y cargados en bodega tienda virtual. */
+export function isListedInOnlineStore(product: Product): boolean {
+  return product.is_active && product.listed_in_store !== false
+}
+
+function filterOnlineStoreProducts(products: Product[]): Product[] {
+  return products.filter(isListedInOnlineStore)
+}
+
 /** Inventario para panel admin: unidades totales o desglose por talla */
 export function formatProductInventory(product: Product): string {
   const total = getAvailableStock(product)
@@ -88,8 +97,9 @@ async function runProductQuery(
   categoryIds: string[] | null,
   sort: ProductSort
 ): Promise<Product[]> {
-  const build = (select: string) => {
+  const build = (select: string, listedOnly: boolean) => {
     let q = supabase.from('products').select(select).eq('is_active', true)
+    if (listedOnly) q = q.eq('listed_in_store', true)
     if (sort === 'precio-asc') q = q.order('price', { ascending: true })
     else if (sort === 'precio-desc') q = q.order('price', { ascending: false })
     else q = q.order('created_at', { ascending: false })
@@ -100,12 +110,26 @@ async function runProductQuery(
     return q
   }
 
-  const { data, error } = await build(productSelectWithVariants)
-  if (!error) return (data ?? []) as unknown as Product[]
+  const { data, error } = await build(productSelectWithVariants, true)
+  if (!error) return filterOnlineStoreProducts((data ?? []) as unknown as Product[])
 
-  const { data: fallback, error: fallbackError } = await build(productSelectBase)
+  if (!/listed_in_store/i.test(error.message)) {
+    const { data: fallback, error: fallbackError } = await build(productSelectBase, true)
+    if (!fallbackError) return filterOnlineStoreProducts((fallback ?? []) as unknown as Product[])
+    if (!/listed_in_store/i.test(fallbackError.message)) throw fallbackError
+  }
+
+  const { data: withoutListed, error: withoutListedError } = await build(
+    productSelectWithVariants,
+    false
+  )
+  if (!withoutListedError) {
+    return filterOnlineStoreProducts((withoutListed ?? []) as unknown as Product[])
+  }
+
+  const { data: fallback, error: fallbackError } = await build(productSelectBase, false)
   if (fallbackError) throw fallbackError
-  return (fallback ?? []) as unknown as Product[]
+  return filterOnlineStoreProducts((fallback ?? []) as unknown as Product[])
 }
 
 function sortProducts(products: Product[], sort: ProductSort): Product[] {
@@ -129,26 +153,48 @@ export async function fetchNewProducts(
 ): Promise<Product[]> {
   const since = noveltySinceIso(maxDays)
 
-  const build = (select: string) =>
-    supabase
+  const build = (select: string, listedOnly: boolean) => {
+    let q = supabase
       .from('products')
       .select(select)
       .eq('is_active', true)
       .gte('novelty_at', since)
       .order('novelty_at', { ascending: false })
+    if (listedOnly) q = q.eq('listed_in_store', true)
+    return q
+  }
 
-  const { data, error } = await build(productSelectWithVariants)
+  const { data, error } = await build(productSelectWithVariants, true)
 
   let rows: Product[]
   if (!error) {
     rows = (data ?? []) as unknown as Product[]
+  } else if (/listed_in_store/i.test(error.message)) {
+    const { data: unlisted, error: unlistedError } = await build(
+      productSelectWithVariants,
+      false
+    )
+    if (!unlistedError) {
+      rows = (unlisted ?? []) as unknown as Product[]
+    } else {
+      const { data: fallback, error: fallbackError } = await build(productSelectBase, false)
+      if (fallbackError) throw fallbackError
+      rows = (fallback ?? []) as unknown as Product[]
+    }
   } else {
-    const { data: fallback, error: fallbackError } = await build(productSelectBase)
-    if (fallbackError) throw fallbackError
-    rows = (fallback ?? []) as unknown as Product[]
+    const { data: fallback, error: fallbackError } = await build(productSelectBase, true)
+    if (fallbackError && /listed_in_store/i.test(fallbackError.message)) {
+      const { data: base, error: baseError } = await build(productSelectBase, false)
+      if (baseError) throw baseError
+      rows = (base ?? []) as unknown as Product[]
+    } else if (fallbackError) {
+      throw fallbackError
+    } else {
+      rows = (fallback ?? []) as unknown as Product[]
+    }
   }
 
-  const withStock = rows.filter((p) => getAvailableStock(p) > 0)
+  const withStock = filterOnlineStoreProducts(rows).filter((p) => getAvailableStock(p) > 0)
   return sort === 'recientes'
     ? withStock
     : sortProducts(withStock, sort)
@@ -195,27 +241,44 @@ export async function fetchCatalogFallbackProducts(
 export async function fetchProductsOnSale(
   sort: ProductSort = 'recientes'
 ): Promise<Product[]> {
-  const { data, error } = await supabase
-    .from('products')
-    .select(productSelectWithVariants)
-    .eq('is_active', true)
-    .not('sale_price', 'is', null)
+  const build = (select: string, listedOnly: boolean) => {
+    let q = supabase.from('products').select(select).eq('is_active', true).not('sale_price', 'is', null)
+    if (listedOnly) q = q.eq('listed_in_store', true)
+    return q
+  }
+
+  const { data, error } = await build(productSelectWithVariants, true)
 
   let rows: Product[]
   if (!error) {
     rows = (data ?? []) as unknown as Product[]
+  } else if (/listed_in_store/i.test(error.message)) {
+    const { data: unlisted, error: unlistedError } = await build(
+      productSelectWithVariants,
+      false
+    )
+    if (unlistedError) {
+      const { data: fallback, error: fallbackError } = await build(productSelectBase, false)
+      if (fallbackError) throw fallbackError
+      rows = (fallback ?? []) as unknown as Product[]
+    } else {
+      rows = (unlisted ?? []) as unknown as Product[]
+    }
   } else {
-    const { data: fallback, error: fallbackError } = await supabase
-      .from('products')
-      .select(productSelectBase)
-      .eq('is_active', true)
-      .not('sale_price', 'is', null)
-    if (fallbackError) throw fallbackError
-    rows = (fallback ?? []) as unknown as Product[]
+    const { data: fallback, error: fallbackError } = await build(productSelectBase, true)
+    if (fallbackError && /listed_in_store/i.test(fallbackError.message)) {
+      const { data: base, error: baseError } = await build(productSelectBase, false)
+      if (baseError) throw baseError
+      rows = (base ?? []) as unknown as Product[]
+    } else if (fallbackError) {
+      throw fallbackError
+    } else {
+      rows = (fallback ?? []) as unknown as Product[]
+    }
   }
 
   return sortProducts(
-    rows.filter((p) => isProductOnSale(p) && getAvailableStock(p) > 0),
+    filterOnlineStoreProducts(rows).filter((p) => isProductOnSale(p) && getAvailableStock(p) > 0),
     sort
   )
 }
@@ -245,24 +308,44 @@ export async function fetchActiveProducts(
 }
 
 export async function fetchProductBySlug(slug: string): Promise<Product | null> {
-  const { data, error } = await supabase
-    .from('products')
-    .select(productSelectWithVariants)
-    .eq('slug', slug)
-    .eq('is_active', true)
-    .maybeSingle()
+  const build = (select: string, listedOnly: boolean) => {
+    let q = supabase.from('products').select(select).eq('slug', slug).eq('is_active', true)
+    if (listedOnly) q = q.eq('listed_in_store', true)
+    return q.maybeSingle()
+  }
 
-  if (!error) return data as Product | null
+  const { data, error } = await build(productSelectWithVariants, true)
 
-  const { data: fallback, error: fallbackError } = await supabase
-    .from('products')
-    .select(productSelectBase)
-    .eq('slug', slug)
-    .eq('is_active', true)
-    .maybeSingle()
+  let product: Product | null
+  if (!error) {
+    product = data as Product | null
+  } else if (/listed_in_store/i.test(error.message)) {
+    const { data: unlisted, error: unlistedError } = await build(
+      productSelectWithVariants,
+      false
+    )
+    if (!unlistedError) {
+      product = unlisted as Product | null
+    } else {
+      const { data: fallback, error: fallbackError } = await build(productSelectBase, false)
+      if (fallbackError) throw fallbackError
+      product = fallback as Product | null
+    }
+  } else {
+    const { data: fallback, error: fallbackError } = await build(productSelectBase, true)
+    if (fallbackError && /listed_in_store/i.test(fallbackError.message)) {
+      const { data: base, error: baseError } = await build(productSelectBase, false)
+      if (baseError) throw baseError
+      product = base as Product | null
+    } else if (fallbackError) {
+      throw fallbackError
+    } else {
+      product = fallback as Product | null
+    }
+  }
 
-  if (fallbackError) throw fallbackError
-  return fallback as Product | null
+  if (!product || !isListedInOnlineStore(product)) return null
+  return product
 }
 
 export function getProductImages(product: Product): ProductImage[] {

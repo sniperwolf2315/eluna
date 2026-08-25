@@ -46,7 +46,8 @@ function isSchemaMismatchError(message: string): boolean {
     m.includes('use_colors') ||
     m.includes('color_options') ||
     m.includes('catalog_colors') ||
-    m.includes('inventory_applied')
+    m.includes('inventory_applied') ||
+    m.includes('listed_in_store')
   )
 }
 
@@ -91,15 +92,21 @@ export interface ProductInput {
   colorOptions?: string[]
   variants?: VariantInput[]
   warehouseId?: string | null
+  /** Si se conoce de antemano (bodega elegida en el formulario). Evita asumir tienda virtual. */
+  mapsToStore?: boolean | null
+  listedInStore?: boolean
 }
 
 export async function createProduct(input: ProductInput): Promise<Product> {
   const slug = slugify(input.name)
   const originCity = await resolveOriginCity(input.dispatchMode, input.supplierId)
-  const toStore = await warehouseMapsToStore(input.warehouseId)
-  const { data, error } = await supabase
-    .from('products')
-    .insert({
+  const toStore = await resolveProductGoesToStore(input.warehouseId, input.mapsToStore)
+  const warehouseId = input.warehouseId?.trim() || null
+  if (!toStore && !warehouseId) {
+    throw new Error('Selecciona la bodega donde entra el stock.')
+  }
+  const listedInStore = input.listedInStore ?? toStore
+  const payload: Record<string, unknown> = {
       name: input.name,
       slug,
       description: input.description || null,
@@ -124,11 +131,28 @@ export async function createProduct(input: ProductInput): Promise<Product> {
       origin_city: originCity,
       category_id: input.categoryId,
       is_active: input.isActive,
+      listed_in_store: listedInStore,
       use_colors: Boolean(input.useColors),
       color_options: input.useColors ? (input.colorOptions ?? []) : [],
-    })
+    }
+
+  let { data, error } = await supabase
+    .from('products')
+    .insert(payload)
     .select(productSelectWithSuppliers)
     .single()
+
+  if (error && /listed_in_store/i.test(error.message)) {
+    const { listed_in_store: _listed, ...withoutListed } = payload
+    void _listed
+    const retry = await supabase
+      .from('products')
+      .insert(withoutListed)
+      .select(productSelectWithSuppliers)
+      .single()
+    data = retry.data
+    error = retry.error
+  }
 
   if (error) throw error
   const product = data as Product
@@ -141,7 +165,7 @@ export async function createProduct(input: ProductInput): Promise<Product> {
     })
   }
 
-  if (!toStore && input.warehouseId) {
+  if (!toStore && warehouseId) {
     const lines: { variantId: string | null; quantity: number }[] = []
     if (input.variants?.length) {
       const { data: rows, error: variantError } = await supabase
@@ -160,7 +184,7 @@ export async function createProduct(input: ProductInput): Promise<Product> {
     } else if (input.stock > 0) {
       lines.push({ variantId: null, quantity: input.stock })
     }
-    await addWarehouseStockRows(input.warehouseId, product.id, lines)
+    await addWarehouseStockRows(warehouseId, product.id, lines)
   }
 
   return (await fetchProductById(product.id)) ?? product
@@ -200,6 +224,7 @@ export async function updateProduct(
   }
   if (input.categoryId !== undefined) payload.category_id = input.categoryId
   if (input.isActive !== undefined) payload.is_active = input.isActive
+  if (input.listedInStore !== undefined) payload.listed_in_store = input.listedInStore
   if (input.useColors !== undefined) {
     payload.use_colors = input.useColors
     payload.color_options = input.useColors ? (input.colorOptions ?? []) : []
@@ -236,7 +261,16 @@ export async function updateProduct(
   payload.novelty_at = new Date().toISOString()
 
   const { error } = await supabase.from('products').update(payload).eq('id', id)
-  if (error) throw error
+  if (error) {
+    if (input.listedInStore !== undefined && /listed_in_store/i.test(error.message)) {
+      const { listed_in_store: _listed, ...withoutListed } = payload
+      void _listed
+      const { error: retryError } = await supabase.from('products').update(withoutListed).eq('id', id)
+      if (retryError) throw retryError
+    } else {
+      throw error
+    }
+  }
 
   const variantOptions = {
     useColors: input.useColors,
@@ -285,14 +319,21 @@ export async function fetchProductById(id: string): Promise<Product | null> {
   return fallback as Product | null
 }
 
-async function warehouseMapsToStore(warehouseId?: string | null): Promise<boolean> {
+async function resolveProductGoesToStore(
+  warehouseId?: string | null,
+  mapsToStore?: boolean | null
+): Promise<boolean> {
+  if (typeof mapsToStore === 'boolean') return mapsToStore
   if (!warehouseId) return true
   const { data, error } = await supabase
     .from('warehouses')
     .select('maps_to_store')
     .eq('id', warehouseId)
     .maybeSingle()
-  if (error || !data) return true
+  if (error) throw error
+  if (!data) {
+    throw new Error('No se encontró la bodega seleccionada.')
+  }
   return Boolean(data.maps_to_store)
 }
 

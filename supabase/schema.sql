@@ -97,6 +97,7 @@ create table public.products (
   origin_city text,
   supplier_id uuid references public.suppliers(id) on delete set null,
   is_active boolean not null default true,
+  listed_in_store boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   novelty_at timestamptz not null default now()
@@ -175,6 +176,7 @@ create table public.order_items (
 -- Índices
 create index if not exists idx_products_category on public.products(category_id);
 create index if not exists idx_products_active on public.products(is_active);
+create index if not exists idx_products_listed_in_store on public.products(listed_in_store);
 create index if not exists idx_orders_status on public.orders(status);
 create index if not exists idx_orders_user on public.orders(user_id);
 create index if not exists idx_product_images_product on public.product_images(product_id);
@@ -277,14 +279,14 @@ create policy "categories_public_read"
 
 create policy "products_public_read"
   on public.products for select
-  using (is_active = true);
+  using (is_active = true and listed_in_store = true);
 
 create policy "product_images_public_read"
   on public.product_images for select
   using (
     exists (
       select 1 from public.products p
-      where p.id = product_id and p.is_active = true
+      where p.id = product_id and p.is_active = true and p.listed_in_store = true
     )
   );
 
@@ -293,7 +295,7 @@ create policy "product_variants_public_read"
   using (
     exists (
       select 1 from public.products p
-      where p.id = product_id and p.is_active = true
+      where p.id = product_id and p.is_active = true and p.listed_in_store = true
     )
   );
 
@@ -516,12 +518,16 @@ begin
     set stock = stock + p_quantity
     where id = p_variant_id
       and product_id = p_product_id;
-    return;
+  else
+    update public.products
+    set stock = stock + p_quantity
+    where id = p_product_id;
   end if;
 
   update public.products
-  set stock = stock + p_quantity
-  where id = p_product_id;
+  set listed_in_store = true
+  where id = p_product_id
+    and listed_in_store = false;
 end;
 $$;
 
