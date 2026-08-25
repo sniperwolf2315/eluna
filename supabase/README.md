@@ -22,6 +22,7 @@
 | **`migrations/20260822180200_cash_movements.sql`** | Caja/bancos al registrar gastos. Aplicada en PROD. |
 | **`migrations/20260822210000_admin_dashboard.sql`** | Dashboard gerencial: `get_admin_dashboard` + cortes diario/semanal/mensual. Aplicada en PROD. |
 | **`migrations/20260824120000_inventory_valuation.sql`** | Valor de mercancía al precio de compra, desglosado por bodega (`get_inventory_valuation`). **Aplicada** en PROD. |
+| **`migrations/20260824133000_fix_missing_warehouse_stock.sql`** | Tabla `warehouse_stock` + `physical_warehouse_quantity` si no existían. **Aplicada** en PROD. |
 | **`clear-catalog.sql`** | Vacía productos/categorías/proveedores para recargar desde admin. |
 | **`order-inventory.sql`** | Migración incremental (BD antiguas). **Nuevas instalaciones:** solo `schema.sql`. |
 | **`migrations/20260526120000_order_inventory.sql`** | Inventario al pedido; **aplicada** en PROD y DEV. En `schema.sql`. |
