@@ -66,6 +66,7 @@ Tras cada migración aplicada en remoto: actualizar la tabla de estado en [supab
 | `20260822180000_inventory_external_location.sql` | Ubicación `external` para entradas/bajas de inventario | ⏳ | ✅ |
 | `20260822180100_accounting_kpis_inventory_ops.sql` | KPIs ventas/proveedores/ganancia + entrada/kardex | ⏳ | ✅ |
 | `20260822180200_cash_movements.sql` | Movimientos de caja al registrar gastos | ⏳ | ✅ |
+| `20260824120000_inventory_valuation.sql` | Valor de mercancía por bodega (precio de compra) | ⏳ | ✅ |
 
 > Actualizar ✅ al aplicar una migración nueva en cada entorno.
 
