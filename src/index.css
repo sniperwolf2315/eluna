@@ -1283,6 +1283,18 @@ code {
   font-size: 0.85rem;
 }
 
+.table .num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.table tfoot td {
+  font-weight: 700;
+  border-top: 2px solid var(--border);
+  background: var(--primary-soft);
+}
+
 .table-product {
   display: flex;
   align-items: center;
@@ -3273,6 +3285,15 @@ code {
 
 .inventory-transfer-hint {
   margin: 0 0 1rem;
+}
+
+.inventory-value-summary {
+  margin: 0 0 0.35rem;
+}
+
+.inventory-value-by-warehouse {
+  margin: 0 0 0.9rem;
+  line-height: 1.5;
 }
 
 .admin-filter-search {
