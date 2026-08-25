@@ -7,6 +7,7 @@ type ProductRow = {
   price: number
   stock: number
   dispatch_mode: DispatchMode
+  listed_in_store?: boolean
   product_variants?: {
     id: string
     size_label: string
@@ -39,36 +40,25 @@ export async function validateCartAgainstCatalog(
     .eq('is_active', true)
     .eq('listed_in_store', true)
 
-  let rows = data
+  let rows: ProductRow[] = (data ?? []) as ProductRow[]
   if (error && /listed_in_store/i.test(error.message)) {
     const retry = await supabase
       .from('products')
       .select(
-        'id, name, price, stock, dispatch_mode, listed_in_store, product_variants ( id, size_label, color_label, stock )'
+        'id, name, price, stock, dispatch_mode, product_variants ( id, size_label, color_label, stock )'
       )
       .in('id', productIds)
       .eq('is_active', true)
-    if (retry.error) {
-      const base = await supabase
-        .from('products')
-        .select(
-          'id, name, price, stock, dispatch_mode, product_variants ( id, size_label, color_label, stock )'
-        )
-        .in('id', productIds)
-        .eq('is_active', true)
-      if (base.error) throw base.error
-      rows = base.data
-    } else {
-      rows = retry.data
-    }
+    if (retry.error) throw retry.error
+    rows = (retry.data ?? []) as ProductRow[]
   } else if (error) {
     throw error
   }
 
   const byId = new Map(
-    (rows ?? [])
-      .filter((p) => (p as ProductRow & { listed_in_store?: boolean }).listed_in_store !== false)
-      .map((p) => [p.id, p as ProductRow])
+    rows
+      .filter((p) => p.listed_in_store !== false)
+      .map((p) => [p.id, p])
   )
   const valid: CartItem[] = []
   const removedNames: string[] = []
