@@ -58,6 +58,11 @@ export function warehouseAcceptsVendors(w: Pick<Warehouse, 'is_active' | 'maps_t
   return w.is_active && !w.maps_to_store && w.kind !== 'transit' && w.kind !== 'damaged'
 }
 
+export function defaultWarehouseId(warehouses: Pick<Warehouse, 'id' | 'is_active' | 'maps_to_store'>[]): string {
+  const active = warehouses.filter((w) => w.is_active)
+  return active.find((w) => w.maps_to_store)?.id ?? active[0]?.id ?? ''
+}
+
 export function settingsCodeFromName(name: string): string {
   const base = slugify(name)
     .replace(/-/g, '_')

@@ -90,11 +90,13 @@ export interface ProductInput {
   useColors?: boolean
   colorOptions?: string[]
   variants?: VariantInput[]
+  warehouseId?: string | null
 }
 
 export async function createProduct(input: ProductInput): Promise<Product> {
   const slug = slugify(input.name)
   const originCity = await resolveOriginCity(input.dispatchMode, input.supplierId)
+  const toStore = await warehouseMapsToStore(input.warehouseId)
   const { data, error } = await supabase
     .from('products')
     .insert({
@@ -115,7 +117,7 @@ export async function createProduct(input: ProductInput): Promise<Product> {
           ? normalizeCop(input.vendorPrice)
           : null,
       stock:
-        input.sizeScheme === 'none' && !input.useColors ? input.stock : 0,
+        toStore && input.sizeScheme === 'none' && !input.useColors ? input.stock : 0,
       size_scheme: input.sizeScheme,
       dispatch_mode: input.dispatchMode,
       supplier_id: input.dispatchMode === 'supplier' ? input.supplierId : null,
@@ -135,7 +137,30 @@ export async function createProduct(input: ProductInput): Promise<Product> {
     await saveProductVariants(product.id, input.sizeScheme, input.variants, {
       useColors: input.useColors,
       colorOptions: input.colorOptions,
+      preserveStock: !toStore,
     })
+  }
+
+  if (!toStore && input.warehouseId) {
+    const lines: { variantId: string | null; quantity: number }[] = []
+    if (input.variants?.length) {
+      const { data: rows, error: variantError } = await supabase
+        .from('product_variants')
+        .select('id, size_label, color_label')
+        .eq('product_id', product.id)
+      if (variantError) throw variantError
+      for (const variant of input.variants.filter((row) => row.enabled && row.stock > 0)) {
+        const row = (rows ?? []).find(
+          (item) =>
+            variantKey(item.size_label ?? '', item.color_label ?? '') ===
+            variantKey(variant.sizeLabel, variant.colorLabel)
+        )
+        if (row) lines.push({ variantId: row.id, quantity: variant.stock })
+      }
+    } else if (input.stock > 0) {
+      lines.push({ variantId: null, quantity: input.stock })
+    }
+    await addWarehouseStockRows(input.warehouseId, product.id, lines)
   }
 
   return (await fetchProductById(product.id)) ?? product
@@ -258,6 +283,40 @@ export async function fetchProductById(id: string): Promise<Product | null> {
 
   if (fallbackError) throw fallbackError
   return fallback as Product | null
+}
+
+async function warehouseMapsToStore(warehouseId?: string | null): Promise<boolean> {
+  if (!warehouseId) return true
+  const { data, error } = await supabase
+    .from('warehouses')
+    .select('maps_to_store')
+    .eq('id', warehouseId)
+    .maybeSingle()
+  if (error || !data) return true
+  return Boolean(data.maps_to_store)
+}
+
+async function addWarehouseStockRows(
+  warehouseId: string,
+  productId: string,
+  lines: { variantId: string | null; quantity: number }[]
+): Promise<void> {
+  for (const line of lines.filter((row) => row.quantity > 0)) {
+    const { error: rpcError } = await supabase.rpc('apply_warehouse_stock_delta', {
+      p_warehouse_id: warehouseId,
+      p_product_id: productId,
+      p_variant_id: line.variantId,
+      p_delta: line.quantity,
+    })
+    if (!rpcError) continue
+    const { error } = await supabase.from('warehouse_stock').insert({
+      warehouse_id: warehouseId,
+      product_id: productId,
+      variant_id: line.variantId,
+      quantity: line.quantity,
+    })
+    if (error) throw error
+  }
 }
 
 export async function saveProductVariants(
