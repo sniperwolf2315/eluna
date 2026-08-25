@@ -38,6 +38,7 @@ import {
   importBulkProducts,
   parseBulkProductsCsv,
 } from '@/lib/bulkProducts'
+import { defaultWarehouseId, fetchWarehouses, type Warehouse } from '@/lib/companySettings'
 
 const PRODUCT_FORM_DRAFT_KEY = 'eluna:admin-product-form-draft'
 
@@ -55,12 +56,14 @@ const emptyProduct = {
   sizeScheme: 'none' as SizeScheme,
   dispatchMode: 'store' as DispatchMode,
   supplierId: '',
+  warehouseId: '',
 }
 
 export function AdminProductsPage() {
   const [products, setProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
@@ -114,6 +117,17 @@ export function AdminProductsPage() {
       setSuppliers(await fetchSuppliers())
     } catch {
       setSuppliers([])
+    }
+
+    try {
+      const rows = (await fetchWarehouses()).filter((w) => w.is_active)
+      setWarehouses(rows)
+      setForm((f) => {
+        const valid = rows.some((w) => w.id === f.warehouseId)
+        return { ...f, warehouseId: valid ? f.warehouseId : defaultWarehouseId(rows) }
+      })
+    } catch {
+      setWarehouses([])
     }
 
     try {
@@ -183,6 +197,7 @@ export function AdminProductsPage() {
       ...emptyProduct,
       categoryId: defaultCategoryId(categories),
       supplierId: activeSuppliers[0]?.id ?? '',
+      warehouseId: defaultWarehouseId(warehouses),
     })
     setVariantRows([])
     setUseColors(false)
@@ -230,6 +245,7 @@ export function AdminProductsPage() {
       sizeScheme: scheme,
       dispatchMode: (p.dispatch_mode ?? 'store') as DispatchMode,
       supplierId: p.supplier_id ?? '',
+      warehouseId: defaultWarehouseId(warehouses),
     })
     const colorsOn = Boolean(p.use_colors)
     setUseColors(colorsOn)
@@ -401,6 +417,7 @@ export function AdminProductsPage() {
         dispatchMode: form.dispatchMode,
         supplierId: usesSupplier ? form.supplierId : null,
         variants: usesVariants ? variantRows : undefined,
+        warehouseId: editingId ? null : form.warehouseId || defaultWarehouseId(warehouses),
       }
 
       if (editingId) {
@@ -718,6 +735,26 @@ export function AdminProductsPage() {
               </ul>
             )}
           </fieldset>
+          {!editingId && warehouses.length > 0 && (
+            <label>
+              Bodega
+              <select
+                value={form.warehouseId || defaultWarehouseId(warehouses)}
+                onChange={(e) => setForm((f) => ({ ...f, warehouseId: e.target.value }))}
+              >
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                    {w.maps_to_store ? ' (tienda virtual)' : ''}
+                  </option>
+                ))}
+              </select>
+              <span className="muted small">
+                El stock inicial entra aquí. Por defecto queda la tienda virtual, a menos que
+                elijas otra bodega.
+              </span>
+            </label>
+          )}
           <div className="form-row">
             {!usesVariants && (
               <label>
