@@ -92,6 +92,7 @@ npx supabase db query --linked --file supabase/migrations/NOMBRE.sql
 
 - **Categorías:** `parent_id` / `sort_order`; subcategorías en admin con lista desplegable.
 - **Novedades:** columna `products.novelty_at`; al editar producto en admin se renueva la ventana de 10 días (no usa `created_at` ni `updated_at`).
+- **Tienda virtual:** `products.listed_in_store`; solo productos cargados en la bodega tienda virtual aparecen en la web / Novedades.
 
 ## Flujo de trabajo Git
 

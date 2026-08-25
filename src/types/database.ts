@@ -57,6 +57,8 @@ export interface Product {
   origin_city: string | null
   supplier_id: string | null
   is_active: boolean
+  /** Si es false, no aparece en la web de Eluna (sí en catálogo interno / bodegas). */
+  listed_in_store?: boolean
   created_at: string
   updated_at: string
   novelty_at?: string

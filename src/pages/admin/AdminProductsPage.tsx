@@ -57,6 +57,7 @@ const emptyProduct = {
   dispatchMode: 'store' as DispatchMode,
   supplierId: '',
   warehouseId: '',
+  listedInStore: true,
 }
 
 export function AdminProductsPage() {
@@ -88,6 +89,9 @@ export function AdminProductsPage() {
   const usesVariants = usesSizes || useColors
   const usesSupplier = form.dispatchMode === 'supplier'
   const activeSuppliers = suppliers.filter((s) => s.is_active)
+  const selectedWarehouse =
+    warehouses.find((w) => w.id === (form.warehouseId || defaultWarehouseId(warehouses))) ?? null
+  const warehouseIsOnlineStore = warehouses.length === 0 || Boolean(selectedWarehouse?.maps_to_store)
 
   function defaultCategoryId(cats: Category[]) {
     return cats[0]?.id ?? ''
@@ -242,6 +246,7 @@ export function AdminProductsPage() {
       stock: String(p.stock),
       categoryId: p.category_id ?? '',
       isActive: p.is_active,
+      listedInStore: p.listed_in_store !== false,
       sizeScheme: scheme,
       dispatchMode: (p.dispatch_mode ?? 'store') as DispatchMode,
       supplierId: p.supplier_id ?? '',
@@ -411,13 +416,15 @@ export function AdminProductsPage() {
         stock: usesVariants ? 0 : Number(form.stock),
         categoryId,
         isActive: form.isActive,
+        listedInStore: editingId ? form.listedInStore : warehouseIsOnlineStore,
         sizeScheme: form.sizeScheme,
         useColors,
         colorOptions: useColors ? colorOptions : [],
         dispatchMode: form.dispatchMode,
         supplierId: usesSupplier ? form.supplierId : null,
         variants: usesVariants ? variantRows : undefined,
-        warehouseId: editingId ? null : form.warehouseId || defaultWarehouseId(warehouses),
+        warehouseId: editingId ? null : selectedWarehouse?.id || form.warehouseId || defaultWarehouseId(warehouses) || null,
+        mapsToStore: editingId ? undefined : warehouseIsOnlineStore,
       }
 
       if (editingId) {
@@ -740,7 +747,15 @@ export function AdminProductsPage() {
               Bodega
               <select
                 value={form.warehouseId || defaultWarehouseId(warehouses)}
-                onChange={(e) => setForm((f) => ({ ...f, warehouseId: e.target.value }))}
+                onChange={(e) => {
+                  const warehouseId = e.target.value
+                  const warehouse = warehouses.find((w) => w.id === warehouseId)
+                  setForm((f) => ({
+                    ...f,
+                    warehouseId,
+                    listedInStore: Boolean(warehouse?.maps_to_store),
+                  }))
+                }}
               >
                 {warehouses.map((w) => (
                   <option key={w.id} value={w.id}>
@@ -750,8 +765,9 @@ export function AdminProductsPage() {
                 ))}
               </select>
               <span className="muted small">
-                El stock inicial entra aquí. Por defecto queda la tienda virtual, a menos que
-                elijas otra bodega.
+                {warehouseIsOnlineStore
+                  ? 'El stock entra a la tienda virtual y el producto sale en la web de Eluna (catálogo y novedades).'
+                  : 'El stock entra a esta bodega. El producto queda en el catálogo interno / vendedores y NO aparece en la tienda online de Eluna.'}
               </span>
             </label>
           )}
@@ -879,8 +895,24 @@ export function AdminProductsPage() {
               checked={form.isActive}
               onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
             />
-            Visible en catálogo (activo)
+            Activo (catálogo interno y vendedores)
           </label>
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={editingId ? form.listedInStore : warehouseIsOnlineStore}
+              disabled={!editingId}
+              onChange={(e) => setForm((f) => ({ ...f, listedInStore: e.target.checked }))}
+            />
+            Mostrar en la tienda virtual de Eluna
+          </label>
+          {!editingId && !warehouseIsOnlineStore && (
+            <p className="muted small">
+              Elegiste una bodega distinta a la tienda virtual: el producto no saldrá en la web
+              ni en Novedades. Para publicarlo en Eluna, cárgalo en la bodega de tienda virtual
+              o transfiere stock después.
+            </p>
+          )}
           <fieldset className="admin-images-fieldset">
             <legend>
               Imágenes ({existingImages.length + newImageFiles.length}/{MAX_PRODUCT_IMAGES})
@@ -992,6 +1024,9 @@ export function AdminProductsPage() {
                       : ''}
                 </p>
                 {!p.is_active && <span className="tag tag-muted">Oculto</span>}
+                {p.is_active && p.listed_in_store === false && (
+                  <span className="tag tag-muted">Solo bodega</span>
+                )}
               </div>
               <div className="admin-card-actions">
                 <IconButton icon="edit" label={`Editar ${p.name}`} onClick={() => startEdit(p)} />

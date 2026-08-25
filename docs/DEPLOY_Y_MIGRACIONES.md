@@ -68,7 +68,8 @@ Tras cada migración aplicada en remoto: actualizar la tabla de estado en [supab
 | `20260822180200_cash_movements.sql` | Movimientos de caja al registrar gastos | ⏳ | ✅ |
 | `20260824120000_inventory_valuation.sql` | Valor de mercancía por bodega (precio de compra) | ⏳ | ✅ |
 | `20260824133000_fix_missing_warehouse_stock.sql` | Crea `warehouse_stock` si faltaba (fix overview) | ⏳ | ✅ |
-| `20260824140000_apply_warehouse_stock_delta.sql` | Ajuste de stock por bodega física | ⏳ | ⏳ |
+| `20260824140000_apply_warehouse_stock_delta.sql` | Ajuste de stock por bodega física | ⏳ | ✅ |
+| `20260825120000_product_listed_in_store.sql` | `listed_in_store`: solo bodega tienda virtual en la web | ⏳ (eluna-dev INACTIVE) | ✅ |
 
 > Actualizar ✅ al aplicar una migración nueva en cada entorno.
 
@@ -153,6 +154,7 @@ Ver [ENTORNOS.md](./ENTORNOS.md) y [supabase/functions/README.md](../supabase/fu
 
 | Fecha | Rama / commit | Notas |
 |-------|---------------|-------|
+| 2026-08-25 | `main` ← `dev` | `listed_in_store` + `apply_warehouse_stock_delta` en PROD; tienda online solo bodega tienda virtual |
 | 2026-06-10 | `main` `d858e17` ← `dev` `e09d7f1` | Navbar scroll manual + flechas; cargos vendedor; inversión mercancía; limpieza ventas prueba PROD |
 | 2026-05-26 | `main` `5b9e132` ← `dev` `ab59f75` | Navbar Dafiti-style, ordenar compacto, sin filtro color |
 | 2026-05-26 | `main` ← `dev` | Hero, WhatsApp, categorías, fondo lunar, admin categorías, `novelty_at` |
