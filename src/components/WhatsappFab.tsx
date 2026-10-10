@@ -1,15 +1,14 @@
-const WHATSAPP_NUMBER = '573022692273'
-const WHATSAPP_URL = `https://wa.me/${WHATSAPP_NUMBER}`
+import { STORE_WHATSAPP_LABEL, STORE_WHATSAPP_URL } from '@/lib/storeWhatsapp'
 
 export function WhatsappFab() {
   return (
     <a
-      href={WHATSAPP_URL}
+      href={STORE_WHATSAPP_URL}
       className="whatsapp-fab"
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Contactar por WhatsApp"
-      title="WhatsApp +57 302 269 2273"
+      title={`WhatsApp ${STORE_WHATSAPP_LABEL}`}
     >
       <svg viewBox="0 0 24 24" aria-hidden width="28" height="28">
         <path

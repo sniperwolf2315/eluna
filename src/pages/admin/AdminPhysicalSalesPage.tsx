@@ -23,6 +23,8 @@ import {
   type RetailSaleLine,
 } from '@/lib/retailSales'
 import { openInvoiceWhatsapp } from '@/lib/invoiceShare'
+import { formatStoreWhatsapp, STORE_WHATSAPP_LABEL } from '@/lib/storeWhatsapp'
+import { fetchCompanySettings } from '@/lib/companySettings'
 import { fetchStoreCustomers, recordCustomerPayment, type StoreCustomer } from '@/lib/storeCustomers'
 import { emailResultNote, sendSaleInvoiceEmail } from '@/lib/accountEmails'
 import { getProductDisplayPrice } from '@/lib/pricing'
@@ -55,9 +57,8 @@ export function AdminPhysicalSalesPage() {
   const [discount, setDiscount] = useState('')
   const [shipping, setShipping] = useState('')
   const [amountPaid, setAmountPaid] = useState('')
-  const [sendEmail, setSendEmail] = useState(true)
-  const [sendWhatsapp, setSendWhatsapp] = useState(false)
   const [saleNotes, setSaleNotes] = useState('')
+  const [storeWhatsapp, setStoreWhatsapp] = useState(STORE_WHATSAPP_LABEL)
   const [lines, setLines] = useState([{ ...emptyLine }])
 
   const [payCustomerId, setPayCustomerId] = useState('')
@@ -79,6 +80,8 @@ export function AdminPhysicalSalesPage() {
       setCustomers(custs)
       setRetailSales(retail)
       setVendorSales(vendor)
+      const company = await fetchCompanySettings().catch(() => null)
+      if (company?.phone) setStoreWhatsapp(formatStoreWhatsapp(company.phone))
       if (!customerId && custs[0]) setCustomerId(custs[0].id)
       if (!payCustomerId && custs[0]) setPayCustomerId(custs[0].id)
     } catch (err) {
@@ -144,17 +147,30 @@ export function AdminPhysicalSalesPage() {
       return
     }
 
+    const selected = customers.find((c) => c.id === customerId)
+    const phone = customerPhone.trim() || selected?.phone?.trim() || ''
+    const email = customerEmail.trim() || selected?.email?.trim() || ''
+    if (!phone && !email) {
+      setError('Indica un correo o el WhatsApp (teléfono de la factura). Hace falta uno de los dos para enviarla.')
+      return
+    }
+    if (phone && phone.replace(/\D/g, '').length < 10) {
+      setError('El WhatsApp debe ser el teléfono de la factura, con al menos 10 dígitos.')
+      return
+    }
+
+    const whatsappPopup = phone ? window.open('', '_blank') : null
     setSubmitting(true)
     setError(null)
     setSuccess(null)
     try {
-      const name = customerName.trim() || customers.find((c) => c.id === customerId)?.name || ''
+      const name = customerName.trim() || selected?.name || ''
       const paid = paymentMode === 'credito' ? parseOptionalCop(amountPaid) ?? 0 : null
       const saleId = await createRetailSale({
         customerId: customerId || null,
         customerName: name,
-        customerPhone,
-        customerEmail: customerEmail.trim(),
+        customerPhone: phone,
+        customerEmail: email,
         customerAddress: customerAddress.trim(),
         paymentMode,
         paymentChannel,
@@ -165,35 +181,60 @@ export function AdminPhysicalSalesPage() {
         notes: saleNotes,
         lines: saleLines,
       })
-      const mailError = sendEmail ? await sendSaleInvoiceEmail('retail', saleId) : null
-      if (sendWhatsapp && customerPhone.trim()) {
+      const mailError = email ? await sendSaleInvoiceEmail('retail', saleId) : null
+      let whatsappOpened = false
+      if (phone) {
         const subtotal = saleLines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
         const discountValue = Math.min(subtotal, parseOptionalCop(discount) ?? 0)
         const shippingValue = parseOptionalCop(shipping) ?? 0
         const total = Math.max(0, Math.ceil(subtotal - discountValue + shippingValue))
-        openInvoiceWhatsapp({
-          phone: customerPhone,
-          customerName: name,
-          lines: saleLines.map((line) => `${line.productName} x${line.quantity}`),
-          total,
-          notes: saleNotes,
-        })
-      }
-      setSuccess(
-        emailResultNote(
-          sendEmail ? mailError : null,
-          'Factura registrada y el inventario de los productos ya se descontó.'
+        const popup = openInvoiceWhatsapp(
+          {
+            phone,
+            customerName: name,
+            lines: saleLines.map((line) => `${line.productName} x${line.quantity}`),
+            total,
+            notes: saleNotes,
+          },
+          whatsappPopup
         )
-      )
+        whatsappOpened = Boolean(popup)
+      }
+      const sent = [
+        'Factura registrada y el inventario de los productos ya se descontó.',
+        email
+          ? mailError
+            ? `El correo no se pudo enviar (${mailError}).`
+            : 'Se envió al correo de la factura.'
+          : '',
+        phone
+          ? whatsappOpened
+            ? `Se abrió el chat hacia ${phone}. WhatsApp lo envía la cuenta que esté abierta: para que salga de Eluna tiene que ser ${storeWhatsapp}.`
+            : 'No se pudo abrir WhatsApp. Permite ventanas emergentes y vuelve a guardar.'
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' ')
+      setSuccess(sent)
       setLines([{ ...emptyLine }])
       setSaleNotes('')
       await load()
       setTab('historial')
     } catch (err) {
+      whatsappPopup?.close()
       setError(formatSupabaseError(err))
     } finally {
       setSubmitting(false)
     }
+  }
+
+  function selectCustomer(id: string) {
+    setCustomerId(id)
+    const customer = customers.find((c) => c.id === id)
+    if (!customer) return
+    setCustomerName(customer.name)
+    setCustomerPhone(customer.phone ?? '')
+    setCustomerEmail(customer.email ?? '')
   }
 
   async function handleCustomerPayment(e: FormEvent) {
@@ -293,13 +334,15 @@ export function AdminPhysicalSalesPage() {
         <form className="form admin-form admin-form-wide" onSubmit={handleRetailSale}>
           <h2>Nueva factura (sin venta online)</h2>
           <p className="muted small">
-            Arma la factura, envíala por correo o WhatsApp y el inventario de la tienda se descuenta al guardarla.
+            Al guardar se descuenta el inventario. El correo sale al correo de la factura. El WhatsApp abre el chat
+            al teléfono de la factura; el mensaje sale de Eluna solo si la sesión abierta es el número registrado en
+            el aplicativo ({storeWhatsapp}). Hace falta correo o WhatsApp.
           </p>
 
           <div className="form-row">
             <label>
               Cliente existente
-              <select value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
+              <select value={customerId} onChange={(e) => selectCustomer(e.target.value)}>
                 <option value="">— Nuevo cliente —</option>
                 {customers.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -313,8 +356,12 @@ export function AdminPhysicalSalesPage() {
               <input value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
             </label>
             <label>
-              Teléfono
-              <input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} />
+              WhatsApp (teléfono de la factura)
+              <input
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(e.target.value)}
+                placeholder="300 000 0000"
+              />
             </label>
             <label>
               Correo
@@ -382,15 +429,6 @@ export function AdminPhysicalSalesPage() {
               <input value={saleNotes} onChange={(e) => setSaleNotes(e.target.value)} />
             </label>
           </div>
-          <label className="checkbox-line">
-            <input type="checkbox" checked={sendEmail} onChange={(e) => setSendEmail(e.target.checked)} />
-            Enviar factura al correo del cliente
-          </label>
-          <label className="checkbox-line">
-            <input type="checkbox" checked={sendWhatsapp} onChange={(e) => setSendWhatsapp(e.target.checked)} />
-            Abrir WhatsApp con la factura para enviarla ahora
-          </label>
-
           <h3>Productos</h3>
           {lines.map((line, idx) => {
             const product = productById(line.productId)
@@ -469,7 +507,7 @@ export function AdminPhysicalSalesPage() {
           </button>
 
           <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? 'Guardando…' : 'Registrar venta'}
+            {submitting ? 'Guardando…' : 'Guardar y enviar factura'}
           </button>
         </form>
       )}
