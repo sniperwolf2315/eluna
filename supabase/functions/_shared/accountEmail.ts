@@ -1,6 +1,6 @@
 import { type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { escapeHtml, formatCop } from './resendMail.ts'
-import { buildCustomerWelcome } from './customerWelcome.ts'
+import { invoiceFolio, renderElunaInvoice, type InvoicePaymentMethod } from './elunaInvoice.ts'
 import { siteUrl } from './mailer.ts'
 
 export type SaleSource = 'retail' | 'vendor'
@@ -32,11 +32,17 @@ export type SaleInvoice = {
   customerEmail: string
   customerContact: string
   paymentLabel: string
+  payment: InvoicePaymentMethod
+  saleKind: 'detal' | 'mayorista'
   isCredit: boolean
   amountPaid: number
   remaining: number
   createdAt: string
+  subtotal: number
+  discount: number
+  shipping: number
   total: number
+  address: string
   notes: string | null
   items: InvoiceItem[]
   extraRecipients: string[]
@@ -90,7 +96,7 @@ export async function fetchSaleInvoice(
     const { data, error } = await adminClient
       .from('retail_sales')
       .select(
-        'id, customer_id, customer_name, customer_phone, payment_mode, status, total, amount_paid, notes, created_at, retail_sale_items(product_id, product_name, size_label, color_label, quantity, unit_price, line_total, products(slug))'
+        'id, customer_id, customer_name, customer_phone, customer_email, customer_address, payment_mode, payment_channel, sale_kind, status, subtotal, discount_amount, shipping_cost, total, amount_paid, notes, created_at, retail_sale_items(product_id, product_name, size_label, color_label, quantity, unit_price, line_total, products(slug))'
       )
       .eq('id', saleId)
       .maybeSingle()
@@ -110,23 +116,39 @@ export async function fetchSaleInvoice(
       if (!customerPhone) customerPhone = String(customer?.phone ?? '').trim()
     }
 
+    const subtotal = Number(data.subtotal ?? data.total)
+    const discount = Number(data.discount_amount ?? 0)
+    const shipping = Number(data.shipping_cost ?? 0)
     const total = Number(data.total)
     const amountPaid = Number(data.amount_paid ?? (data.payment_mode === 'contado' ? total : 0))
     const remaining = Math.max(0, total - amountPaid)
+    const channel = String(data.payment_channel ?? '')
+    const payment: InvoicePaymentMethod =
+      channel === 'efectivo' || channel === 'transferencia' || channel === 'nequi' || channel === 'tarjeta'
+        ? channel
+        : null
+    const saleEmail = String(data.customer_email ?? '').trim()
+    if (saleEmail) customerEmail = saleEmail
 
     return {
       id: data.id,
-      sourceLabel: 'Venta física tienda',
+      sourceLabel: 'Venta en tienda',
       customerName: customerName || 'Cliente',
       customerPhone,
       customerEmail,
       customerContact: [customerPhone, customerEmail].filter(Boolean).join(' · '),
-      paymentLabel: data.payment_mode === 'credito' ? 'Crédito' : 'Contado',
-      isCredit: data.payment_mode === 'credito',
+      paymentLabel: payment ? payment : data.payment_mode === 'credito' ? 'Crédito' : 'Contado',
+      payment,
+      saleKind: data.sale_kind === 'mayorista' ? 'mayorista' : 'detal',
+      isCredit: remaining > 0,
       amountPaid,
       remaining,
       createdAt: data.created_at,
+      subtotal,
+      discount,
+      shipping,
       total,
+      address: String(data.customer_address ?? ''),
       notes: data.notes,
       items: (data.retail_sale_items ?? []).map((row) => ({
         product_code: productCode(row),
@@ -169,11 +191,17 @@ export async function fetchSaleInvoice(
     customerEmail: '',
     customerContact: customerPhone || '—',
     paymentLabel: 'Confirmada',
+    payment: null,
+    saleKind: 'mayorista',
     isCredit: false,
     amountPaid: total,
     remaining: 0,
     createdAt: data.created_at,
+    subtotal: total,
+    discount: 0,
+    shipping: 0,
     total,
+    address: '',
     notes: data.notes,
     items: (data.vendor_sale_items ?? []).map((row) => ({
       product_code: productCode(row),
@@ -188,92 +216,33 @@ export async function fetchSaleInvoice(
 }
 
 export function buildSaleInvoiceEmail(invoice: SaleInvoice) {
-  const welcome = buildCustomerWelcome({
-    name: invoice.customerName,
-    phone: invoice.customerPhone,
-    email: invoice.customerEmail,
+  const rendered = renderElunaInvoice({
+    folio: invoiceFolio(invoice.id),
+    dateLabel: new Date(invoice.createdAt).toLocaleDateString('es-CO'),
+    customerName: invoice.customerName,
+    customerPhone: invoice.customerPhone,
+    address: invoice.address,
+    saleKind: invoice.saleKind,
+    items: invoice.items.map((item) => ({
+      name: item.product_name,
+      quantity: item.quantity,
+      unitPrice: item.unit_price,
+      lineTotal: item.line_total,
+    })),
+    notes: invoice.notes ?? '',
+    subtotal: invoice.subtotal,
+    discount: invoice.discount,
+    shipping: invoice.shipping,
+    total: invoice.total,
+    payment: invoice.payment,
+    amountPaid: invoice.amountPaid,
+    remaining: invoice.remaining,
   })
-  const companyLines = [
-    invoice.company.legalName || invoice.company.tradeName,
-    invoice.company.nit ? `NIT ${invoice.company.nit}` : null,
-    [invoice.company.address, invoice.company.city].filter(Boolean).join(', ') || null,
-    invoice.company.phone,
-    invoice.company.email,
-  ].filter(Boolean) as string[]
-
-  const itemsHtml = invoice.items
-    .map(
-      (item) =>
-        `<tr>
-          <td style="padding:8px 6px 8px 0; border-bottom:1px solid #ece7fa; font-size:13px;">${escapeHtml(item.product_code)}</td>
-          <td style="padding:8px 6px; border-bottom:1px solid #ece7fa;">${escapeHtml(item.product_name)}</td>
-          <td style="padding:8px 6px; border-bottom:1px solid #ece7fa; text-align:center;">${item.quantity}</td>
-          <td style="padding:8px 6px; border-bottom:1px solid #ece7fa; text-align:right;">${formatCop(item.unit_price)}</td>
-          <td style="padding:8px 0 8px 6px; border-bottom:1px solid #ece7fa; text-align:right;">${formatCop(item.line_total)}</td>
-        </tr>`
-    )
-    .join('')
-
-  const creditHtml = invoice.isCredit
-    ? `<div style="background:#f7f4ff; border:1px solid #e6dffc; border-radius:12px; padding:14px; margin:12px 0 0;">
-        <p style="margin:0 0 4px;"><strong>Tipo de pago:</strong> ${escapeHtml(invoice.paymentLabel)}</p>
-        <p style="margin:0 0 4px;"><strong>Valor pagado:</strong> ${formatCop(invoice.amountPaid)}</p>
-        <p style="margin:0;"><strong>Saldo pendiente:</strong> ${formatCop(invoice.remaining)}</p>
-      </div>`
-    : `<p style="margin:12px 0 0;"><strong>Tipo de pago:</strong> ${escapeHtml(invoice.paymentLabel)}</p>`
-
-  const html = `
-  <div style="font-family:Segoe UI, Arial, sans-serif; max-width:640px; margin:0 auto; color:#1a1625;">
-    <table width="100%" style="border-collapse:collapse; margin-bottom:18px;">
-      <tr>
-        <td style="width:56px; vertical-align:middle; padding:0 12px 0 0;">
-          <img src="${escapeHtml(invoice.company.logoUrl)}" alt="ELUNA" width="48" height="48" style="display:block; border-radius:10px;" />
-        </td>
-        <td style="vertical-align:middle; padding:0;">
-          <p style="margin:0; letter-spacing:0.16em; font-size:13px; color:#6b5e52;">ELUNA</p>
-          <p style="margin:2px 0 0; font-size:12px; color:#8a7a68; line-height:1.45;">${companyLines.map(escapeHtml).join('<br/>')}</p>
-        </td>
-      </tr>
-    </table>
-    ${welcome.html}
-    <h2 style="margin:0 0 8px; font-size:18px;">Tu comprobante de venta</h2>
-    <p style="margin:0 0 12px; color:#4d4960; font-size:13px;">${escapeHtml(invoice.sourceLabel)}</p>
-    <p style="margin:0 0 4px; font-size:13px;"><strong>Folio:</strong> ${escapeHtml(invoice.id.slice(0, 8).toUpperCase())}</p>
-    <p style="margin:0 0 16px; font-size:13px;"><strong>Fecha:</strong> ${new Date(invoice.createdAt).toLocaleString('es-CO')}</p>
-    <table width="100%" style="border-collapse:collapse; margin-bottom:12px;">
-      <thead>
-        <tr>
-          <th style="text-align:left; padding:8px 6px 8px 0; font-size:12px; color:#6b5e52;">Código</th>
-          <th style="text-align:left; padding:8px 6px; font-size:12px; color:#6b5e52;">Descripción</th>
-          <th style="text-align:center; padding:8px 6px; font-size:12px; color:#6b5e52;">Cant.</th>
-          <th style="text-align:right; padding:8px 6px; font-size:12px; color:#6b5e52;">Vlr. unitario</th>
-          <th style="text-align:right; padding:8px 0 8px 6px; font-size:12px; color:#6b5e52;">Total</th>
-        </tr>
-      </thead>
-      <tbody>${itemsHtml}</tbody>
-    </table>
-    <p style="margin:8px 0 0; font-size:18px;"><strong>Valor total: ${formatCop(invoice.total)}</strong></p>
-    ${creditHtml}
-    ${invoice.notes ? `<p style="margin:12px 0 0; color:#4d4960;"><strong>Notas:</strong> ${escapeHtml(invoice.notes)}</p>` : ''}
-    <p style="margin:20px 0 0; font-size:12px; color:#6b5e52;">Este comprobante es de control interno de Eluna. No sustituye factura electrónica DIAN.</p>
-  </div>`
-
-  const text = `ELUNA
-${companyLines.join('\n')}
-
-${welcome.text}
-Comprobante de venta
-Folio: ${invoice.id.slice(0, 8).toUpperCase()}
-Cliente: ${invoice.customerName}
-Pago: ${invoice.paymentLabel}
-Total: ${formatCop(invoice.total)}
-${invoice.isCredit ? `Pagado: ${formatCop(invoice.amountPaid)}\nSaldo: ${formatCop(invoice.remaining)}\n` : ''}
-`
 
   return {
-    subject: `Hola ${invoice.customerName.split(/\s+/)[0] || invoice.customerName}, tu comprobante ELUNA`,
-    html,
-    text,
+    subject: `Factura ELUNA ${invoiceFolio(invoice.id)} — ${invoice.customerName}`,
+    html: rendered.html,
+    text: rendered.text,
   }
 }
 
