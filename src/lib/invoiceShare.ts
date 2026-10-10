@@ -1,4 +1,6 @@
-export function openInvoiceWhatsapp(input: {
+import { STORE_WHATSAPP_LABEL } from '@/lib/storeWhatsapp'
+
+export function invoiceWhatsappUrl(input: {
   phone: string
   customerName: string
   lines: string[]
@@ -23,8 +25,21 @@ export function openInvoiceWhatsapp(input: {
     '',
     'Descansa, siempre es un buen plan.',
     'Instagram @holaeluna',
+    `Enviado desde el WhatsApp de Eluna ${STORE_WHATSAPP_LABEL}`,
   ]
     .filter(Boolean)
     .join('\n')
-  window.open(`https://wa.me/${intl}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer')
+  return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`
+}
+
+export function openInvoiceWhatsapp(
+  input: Parameters<typeof invoiceWhatsappUrl>[0],
+  popup?: Window | null
+) {
+  const url = invoiceWhatsappUrl(input)
+  if (popup) {
+    popup.location.href = url
+    return popup
+  }
+  return window.open(url, '_blank', 'noopener,noreferrer')
 }
