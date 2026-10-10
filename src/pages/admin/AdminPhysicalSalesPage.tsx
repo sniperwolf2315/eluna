@@ -16,10 +16,13 @@ import {
   fetchRetailSales,
   retailPaymentLabel,
   retailSaleStatusLabel,
+  type InvoiceChannel,
+  type InvoiceKind,
   type RetailPaymentMode,
   type RetailSale,
   type RetailSaleLine,
 } from '@/lib/retailSales'
+import { openInvoiceWhatsapp } from '@/lib/invoiceShare'
 import { fetchStoreCustomers, recordCustomerPayment, type StoreCustomer } from '@/lib/storeCustomers'
 import { emailResultNote, sendSaleInvoiceEmail } from '@/lib/accountEmails'
 import { getProductDisplayPrice } from '@/lib/pricing'
@@ -44,7 +47,16 @@ export function AdminPhysicalSalesPage() {
   const [customerId, setCustomerId] = useState('')
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
+  const [customerEmail, setCustomerEmail] = useState('')
+  const [customerAddress, setCustomerAddress] = useState('')
   const [paymentMode, setPaymentMode] = useState<RetailPaymentMode>('contado')
+  const [paymentChannel, setPaymentChannel] = useState<InvoiceChannel | ''>('efectivo')
+  const [saleKind, setSaleKind] = useState<InvoiceKind>('detal')
+  const [discount, setDiscount] = useState('')
+  const [shipping, setShipping] = useState('')
+  const [amountPaid, setAmountPaid] = useState('')
+  const [sendEmail, setSendEmail] = useState(true)
+  const [sendWhatsapp, setSendWhatsapp] = useState(false)
   const [saleNotes, setSaleNotes] = useState('')
   const [lines, setLines] = useState([{ ...emptyLine }])
 
@@ -136,21 +148,41 @@ export function AdminPhysicalSalesPage() {
     setError(null)
     setSuccess(null)
     try {
+      const name = customerName.trim() || customers.find((c) => c.id === customerId)?.name || ''
+      const paid = paymentMode === 'credito' ? parseOptionalCop(amountPaid) ?? 0 : null
       const saleId = await createRetailSale({
         customerId: customerId || null,
-        customerName: customerName.trim() || customers.find((c) => c.id === customerId)?.name || '',
-        customerPhone: customerPhone,
+        customerName: name,
+        customerPhone,
+        customerEmail: customerEmail.trim(),
+        customerAddress: customerAddress.trim(),
         paymentMode,
+        paymentChannel,
+        saleKind,
+        discount: parseOptionalCop(discount) ?? 0,
+        shipping: parseOptionalCop(shipping) ?? 0,
+        amountPaid: paid,
         notes: saleNotes,
         lines: saleLines,
       })
-      const mailError = await sendSaleInvoiceEmail('retail', saleId)
+      const mailError = sendEmail ? await sendSaleInvoiceEmail('retail', saleId) : null
+      if (sendWhatsapp && customerPhone.trim()) {
+        const subtotal = saleLines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
+        const discountValue = Math.min(subtotal, parseOptionalCop(discount) ?? 0)
+        const shippingValue = parseOptionalCop(shipping) ?? 0
+        const total = Math.max(0, Math.ceil(subtotal - discountValue + shippingValue))
+        openInvoiceWhatsapp({
+          phone: customerPhone,
+          customerName: name,
+          lines: saleLines.map((line) => `${line.productName} x${line.quantity}`),
+          total,
+          notes: saleNotes,
+        })
+      }
       setSuccess(
         emailResultNote(
-          mailError,
-          paymentMode === 'credito'
-            ? 'Venta a crédito registrada. Se descontó inventario y se sumó a la cartera del cliente.'
-            : 'Venta de contado registrada.'
+          sendEmail ? mailError : null,
+          'Factura registrada y el inventario de los productos ya se descontó.'
         )
       )
       setLines([{ ...emptyLine }])
@@ -259,7 +291,10 @@ export function AdminPhysicalSalesPage() {
 
       {tab === 'venta' && !loading && (
         <form className="form admin-form admin-form-wide" onSubmit={handleRetailSale}>
-          <h2>Registrar venta (inventario tienda online)</h2>
+          <h2>Nueva factura (sin venta online)</h2>
+          <p className="muted small">
+            Arma la factura, envíala por correo o WhatsApp y el inventario de la tienda se descuenta al guardarla.
+          </p>
 
           <div className="form-row">
             <label>
@@ -281,24 +316,80 @@ export function AdminPhysicalSalesPage() {
               Teléfono
               <input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} />
             </label>
+            <label>
+              Correo
+              <input
+                type="email"
+                value={customerEmail}
+                onChange={(e) => setCustomerEmail(e.target.value)}
+                placeholder="cliente@correo.com"
+              />
+            </label>
+            <label>
+              Dirección
+              <input value={customerAddress} onChange={(e) => setCustomerAddress(e.target.value)} />
+            </label>
           </div>
 
           <div className="form-row">
             <label>
-              Forma de pago
+              Cobro
               <select
                 value={paymentMode}
                 onChange={(e) => setPaymentMode(e.target.value as RetailPaymentMode)}
               >
-                <option value="contado">Contado</option>
-                <option value="credito">Crédito (cartera cliente)</option>
+                <option value="contado">Pagada completa</option>
+                <option value="credito">Con saldo / abono</option>
               </select>
             </label>
             <label>
-              Notas
+              Medio de pago
+              <select
+                value={paymentChannel}
+                onChange={(e) => setPaymentChannel(e.target.value as InvoiceChannel)}
+              >
+                <option value="efectivo">Efectivo</option>
+                <option value="transferencia">Transferencia</option>
+                <option value="nequi">Nequi / Daviplata</option>
+                <option value="tarjeta">Tarjeta</option>
+              </select>
+            </label>
+            <label>
+              Tipo de venta
+              <select value={saleKind} onChange={(e) => setSaleKind(e.target.value as InvoiceKind)}>
+                <option value="detal">Detal</option>
+                <option value="mayorista">Mayorista</option>
+              </select>
+            </label>
+          </div>
+          <div className="form-row">
+            <label>
+              Descuento
+              <input value={discount} onChange={(e) => setDiscount(e.target.value)} inputMode="numeric" />
+            </label>
+            <label>
+              Envío
+              <input value={shipping} onChange={(e) => setShipping(e.target.value)} inputMode="numeric" />
+            </label>
+            {paymentMode === 'credito' && (
+              <label>
+                Abono ahora
+                <input value={amountPaid} onChange={(e) => setAmountPaid(e.target.value)} inputMode="numeric" />
+              </label>
+            )}
+            <label>
+              Observaciones
               <input value={saleNotes} onChange={(e) => setSaleNotes(e.target.value)} />
             </label>
           </div>
+          <label className="checkbox-line">
+            <input type="checkbox" checked={sendEmail} onChange={(e) => setSendEmail(e.target.checked)} />
+            Enviar factura al correo del cliente
+          </label>
+          <label className="checkbox-line">
+            <input type="checkbox" checked={sendWhatsapp} onChange={(e) => setSendWhatsapp(e.target.checked)} />
+            Abrir WhatsApp con la factura para enviarla ahora
+          </label>
 
           <h3>Productos</h3>
           {lines.map((line, idx) => {

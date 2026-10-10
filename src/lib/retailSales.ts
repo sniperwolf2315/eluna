@@ -60,11 +60,21 @@ export async function fetchRetailSales(): Promise<RetailSale[]> {
   return (data ?? []) as RetailSale[]
 }
 
+export type InvoiceChannel = 'efectivo' | 'transferencia' | 'nequi' | 'tarjeta'
+export type InvoiceKind = 'detal' | 'mayorista'
+
 export async function createRetailSale(input: {
   customerId?: string | null
   customerName: string
   customerPhone: string
+  customerEmail?: string
+  customerAddress?: string
   paymentMode: RetailPaymentMode
+  paymentChannel?: InvoiceChannel | ''
+  saleKind?: InvoiceKind
+  discount?: number
+  shipping?: number
+  amountPaid?: number | null
   notes: string
   lines: RetailSaleLine[]
 }): Promise<string> {
@@ -87,6 +97,13 @@ export async function createRetailSale(input: {
     p_payment_mode: input.paymentMode,
     p_notes: input.notes,
     p_items: pItems,
+    p_customer_email: input.customerEmail ?? null,
+    p_customer_address: input.customerAddress ?? null,
+    p_discount: input.discount ?? 0,
+    p_shipping: input.shipping ?? 0,
+    p_amount_paid: input.amountPaid ?? null,
+    p_payment_channel: input.paymentChannel || null,
+    p_sale_kind: input.saleKind ?? 'detal',
   })
 
   if (error) throw error
