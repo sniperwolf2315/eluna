@@ -8,13 +8,13 @@ import {
   cancelVendorSale,
   confirmVendorSale,
   fetchVendorSales,
-  getVendorUnitPrice,
   vendorSaleStatusLabel,
   type VendorSale,
 } from '@/lib/vendorSales'
 import { fetchVendorsForAdmin, type VendorListItem } from '@/lib/vendorWallet'
 import {
   createRetailSale,
+  fetchPhysicalStock,
   fetchRetailSales,
   recordInvoiceDelivery,
   retailPaymentLabel,
@@ -25,12 +25,18 @@ import {
   type RetailSale,
   type RetailSaleLine,
 } from '@/lib/retailSales'
-import { openInvoiceWhatsapp } from '@/lib/invoiceShare'
+import { invoiceWhatsappUrl, openInvoiceWhatsapp } from '@/lib/invoiceShare'
+import {
+  filledSaleLines,
+  invoiceSendBlock,
+  invoiceUnitPrice,
+  physicalStockKey,
+  retailSaleErrorMessage,
+} from '@/lib/invoiceSend'
 import { formatStoreWhatsapp, STORE_WHATSAPP_LABEL } from '@/lib/storeWhatsapp'
 import { fetchCompanySettings } from '@/lib/companySettings'
 import { fetchStoreCustomers, recordCustomerPayment, type StoreCustomer } from '@/lib/storeCustomers'
 import { emailResultNote, sendSaleInvoiceEmail } from '@/lib/accountEmails'
-import { getProductDisplayPrice } from '@/lib/pricing'
 import type { Product, ProductVariant } from '@/types/database'
 
 type Tab = 'venta' | 'clientes' | 'historial' | 'vendedores'
@@ -65,6 +71,8 @@ export function AdminPhysicalSalesPage() {
   const [saleNotes, setSaleNotes] = useState('')
   const [storeWhatsapp, setStoreWhatsapp] = useState(STORE_WHATSAPP_LABEL)
   const [invoiceQuery, setInvoiceQuery] = useState('')
+  const [whatsappLink, setWhatsappLink] = useState<string | null>(null)
+  const [physicalStock, setPhysicalStock] = useState<Map<string, number> | null>(null)
   const [lines, setLines] = useState([{ ...emptyLine }])
 
   const [payCustomerId, setPayCustomerId] = useState('')
@@ -88,6 +96,8 @@ export function AdminPhysicalSalesPage() {
       setVendors(vendorList)
       setRetailSales(retail)
       setVendorSales(vendor)
+      const stock = await fetchPhysicalStock().catch(() => null)
+      setPhysicalStock(stock)
       const company = await fetchCompanySettings().catch(() => null)
       if (company?.phone) setStoreWhatsapp(formatStoreWhatsapp(company.phone))
       if (!payCustomerId && custs[0]) setPayCustomerId(custs[0].id)
@@ -109,20 +119,35 @@ export function AdminPhysicalSalesPage() {
   const wholesalePricing = Boolean(vendorId) || saleKind === 'mayorista'
 
   function unitPriceForProduct(product: Product): number {
-    return wholesalePricing ? getVendorUnitPrice(product) : getProductDisplayPrice(product)
+    return invoiceUnitPrice(product, wholesalePricing)
+  }
+
+  function unitsAvailable(productId: string, variantId: string | null, catalogStock: number): number {
+    if (!physicalStock) return catalogStock
+    return physicalStock.get(physicalStockKey(productId, variantId)) ?? 0
+  }
+
+  function productUnits(product: Product): number {
+    if (productHasSizes(product)) {
+      return (product.product_variants ?? []).reduce(
+        (sum, variant) => sum + unitsAvailable(product.id, variant.id, variant.stock),
+        0
+      )
+    }
+    return unitsAvailable(product.id, null, product.stock)
   }
 
   function variantsInStock(product: Product): ProductVariant[] {
     return [...(product.product_variants ?? [])]
-      .filter((v) => v.stock > 0)
+      .filter((v) => unitsAvailable(product.id, v.id, v.stock) > 0)
       .sort((a, b) => a.sort_order - b.sort_order)
   }
 
   function buildSaleLines(): RetailSaleLine[] | null {
     const built: RetailSaleLine[] = []
-    for (const line of lines) {
+    for (const line of filledSaleLines(lines)) {
       const product = productById(line.productId)
-      if (!product) continue
+      if (!product) return null
       const qty = Number(line.quantity)
       if (!Number.isFinite(qty) || qty <= 0) return null
 
@@ -130,8 +155,8 @@ export function AdminPhysicalSalesPage() {
       if (productHasSizes(product)) {
         variant = variantsInStock(product).find((v) => v.id === line.variantId) ?? null
         if (!variant) return null
-        if (qty > variant.stock) return null
-      } else if (qty > product.stock) {
+        if (qty > unitsAvailable(product.id, variant.id, variant.stock)) return null
+      } else if (qty > unitsAvailable(product.id, null, product.stock)) {
         return null
       }
 
@@ -152,14 +177,13 @@ export function AdminPhysicalSalesPage() {
     e.preventDefault()
     const saleLines = buildSaleLines()
     if (!saleLines) {
-      setError('Revisa productos, variantes y cantidades.')
+      setError(
+        physicalStock
+          ? 'Revisa productos, variantes y cantidades. Solo se puede facturar lo que hay en bodega física.'
+          : 'Revisa productos, variantes y cantidades.'
+      )
       return
     }
-    if (!customerId && !vendorId && !customerName.trim()) {
-      setError('Indica el cliente o vendedor (existente o nombre nuevo).')
-      return
-    }
-
     const selectedCustomer = customers.find((c) => c.id === customerId)
     const selectedVendor = vendors.find((v) => v.vendor_id === vendorId)
     const phone =
@@ -172,26 +196,41 @@ export function AdminPhysicalSalesPage() {
       selectedCustomer?.email?.trim() ||
       selectedVendor?.email?.trim() ||
       ''
-    if (!phone && !email) {
-      setError('Indica un correo o el WhatsApp (teléfono de la factura). Hace falta uno de los dos para enviarla.')
-      return
-    }
-    if (phone && phone.replace(/\D/g, '').length < 10) {
-      setError('El WhatsApp debe ser el teléfono de la factura, con al menos 10 dígitos.')
+    const name =
+      customerName.trim() ||
+      selectedCustomer?.name ||
+      selectedVendor?.full_name?.trim() ||
+      selectedVendor?.email ||
+      ''
+    const block = invoiceSendBlock({
+      hasParty: Boolean(customerId || vendorId),
+      name,
+      phone,
+      email,
+    })
+    if (block) {
+      setError(block)
       return
     }
 
-    const whatsappPopup = phone ? window.open('', '_blank') : null
+    const subtotal = saleLines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
+    const discountValue = Math.min(subtotal, parseOptionalCop(discount) ?? 0)
+    const shippingValue = parseOptionalCop(shipping) ?? 0
+    const total = Math.max(0, Math.ceil(subtotal - discountValue + shippingValue))
+    const whatsappPayload = phone
+      ? {
+          phone,
+          customerName: name,
+          lines: saleLines.map((line) => `${line.productName} x${line.quantity}`),
+          total,
+          notes: saleNotes,
+        }
+      : null
+    const whatsappPopup = whatsappPayload ? window.open(invoiceWhatsappUrl(whatsappPayload), '_blank') : null
     setSubmitting(true)
     setError(null)
     setSuccess(null)
     try {
-      const name =
-        customerName.trim() ||
-        selectedCustomer?.name ||
-        selectedVendor?.full_name?.trim() ||
-        selectedVendor?.email ||
-        ''
       const effectiveSaleKind: InvoiceKind = vendorId ? 'mayorista' : saleKind
       const paid = paymentMode === 'credito' ? parseOptionalCop(amountPaid) ?? 0 : null
       const sale = await createRetailSale({
@@ -211,29 +250,22 @@ export function AdminPhysicalSalesPage() {
         lines: saleLines,
       })
       const mailError = email ? await sendSaleInvoiceEmail('retail', sale.id) : null
-      let whatsappOpened = false
-      if (phone) {
-        const subtotal = saleLines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
-        const discountValue = Math.min(subtotal, parseOptionalCop(discount) ?? 0)
-        const shippingValue = parseOptionalCop(shipping) ?? 0
-        const total = Math.max(0, Math.ceil(subtotal - discountValue + shippingValue))
-        const popup = openInvoiceWhatsapp(
-          {
-            phone,
-            customerName: name,
-            lines: saleLines.map((line) => `${line.productName} x${line.quantity}`),
-            total,
-            notes: saleNotes,
-          },
-          whatsappPopup
-        )
-        whatsappOpened = Boolean(popup)
+      let whatsappOpened = Boolean(whatsappPopup && !whatsappPopup.closed)
+      if (whatsappPayload && !whatsappOpened) {
+        const popup = openInvoiceWhatsapp(whatsappPayload, whatsappPopup)
+        whatsappOpened = Boolean(popup && !popup.closed)
       }
-      await recordInvoiceDelivery({
-        saleId: sale.id,
-        sentEmail: Boolean(email) && !mailError,
-        sentWhatsapp: whatsappOpened,
-      })
+      const shareUrl = whatsappPayload ? invoiceWhatsappUrl(whatsappPayload) : null
+      setWhatsappLink(shareUrl)
+      try {
+        await recordInvoiceDelivery({
+          saleId: sale.id,
+          sentEmail: Boolean(email) && !mailError,
+          sentWhatsapp: whatsappOpened,
+        })
+      } catch (deliveryErr) {
+        console.warn('record_invoice_delivery', deliveryErr)
+      }
       const sent = [
         `Factura ${sale.invoiceNumber || ''} registrada y el inventario de los productos ya se descontó.`.trim(),
         email
@@ -244,7 +276,7 @@ export function AdminPhysicalSalesPage() {
         phone
           ? whatsappOpened
             ? `Se abrió el chat hacia ${phone}. WhatsApp lo envía la cuenta que esté abierta: para que salga de Eluna tiene que ser ${storeWhatsapp}.`
-            : 'No se pudo abrir WhatsApp. Permite ventanas emergentes y vuelve a guardar.'
+            : 'La factura quedó guardada. Si no se abrió WhatsApp, usa el enlace de envío o permite ventanas emergentes.'
           : '',
       ]
         .filter(Boolean)
@@ -256,7 +288,8 @@ export function AdminPhysicalSalesPage() {
       setTab('historial')
     } catch (err) {
       whatsappPopup?.close()
-      setError(formatSupabaseError(err))
+      setWhatsappLink(null)
+      setError(retailSaleErrorMessage(formatSupabaseError(err)))
     } finally {
       setSubmitting(false)
     }
@@ -388,11 +421,20 @@ export function AdminPhysicalSalesPage() {
       </div>
 
       {error && <p className="error-text admin-alert">{error}</p>}
-      {success && <p className="success-text admin-alert">{success}</p>}
+      {success && (
+        <p className="success-text admin-alert">
+          {success}{' '}
+          {whatsappLink && (
+            <a href={whatsappLink} target="_blank" rel="noreferrer">
+              Enviar factura por WhatsApp
+            </a>
+          )}
+        </p>
+      )}
       {loading && <p className="muted">Cargando…</p>}
 
       {tab === 'venta' && !loading && (
-        <form className="form admin-form admin-form-wide" onSubmit={handleRetailSale}>
+        <form className="form admin-form admin-form-wide" noValidate onSubmit={handleRetailSale}>
           <h2>Nueva factura (sin venta online)</h2>
           <p className="muted small">
             Al guardar se descuenta el inventario. El correo sale al correo de la factura. El WhatsApp abre el chat
@@ -524,7 +566,6 @@ export function AdminPhysicalSalesPage() {
                 <label>
                   Producto
                   <select
-                    required
                     value={line.productId}
                     onChange={(e) => {
                       const pid = e.target.value
@@ -542,6 +583,7 @@ export function AdminPhysicalSalesPage() {
                       <option key={p.id} value={p.id}>
                         {p.name} — {formatPrice(unitPriceForProduct(p))}
                         {wholesalePricing ? ' (mayorista)' : ''}
+                        {physicalStock ? ` · ${productUnits(p)} en bodega` : ''}
                       </option>
                     ))}
                   </select>
@@ -550,7 +592,6 @@ export function AdminPhysicalSalesPage() {
                   <label>
                     Variante
                     <select
-                      required
                       value={line.variantId}
                       onChange={(e) =>
                         setLines((rows) =>
@@ -562,7 +603,7 @@ export function AdminPhysicalSalesPage() {
                     >
                       {variants.map((v) => (
                         <option key={v.id} value={v.id}>
-                          {variantOptionLabel(v)} ({v.stock} uds.)
+                          {variantOptionLabel(v)} ({unitsAvailable(product.id, v.id, v.stock)} uds.)
                         </option>
                       ))}
                     </select>
