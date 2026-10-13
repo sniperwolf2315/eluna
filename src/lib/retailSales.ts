@@ -18,7 +18,12 @@ export interface RetailSale {
   customer_id: string | null
   customer_name: string | null
   customer_phone: string | null
+  customer_email: string | null
   customer_full_name: string | null
+  invoice_number: string | null
+  sent_email: boolean
+  sent_whatsapp: boolean
+  sent_at: string | null
   payment_mode: RetailPaymentMode
   status: RetailSaleStatus
   subtotal: number
@@ -77,7 +82,7 @@ export async function createRetailSale(input: {
   amountPaid?: number | null
   notes: string
   lines: RetailSaleLine[]
-}): Promise<string> {
+}): Promise<{ id: string; invoiceNumber: string }> {
   const saleId = crypto.randomUUID()
   const pItems = input.lines.map((line) => ({
     product_id: line.productId,
@@ -107,5 +112,23 @@ export async function createRetailSale(input: {
   })
 
   if (error) throw error
-  return saleId
+  const { data: saved } = await supabase
+    .from('retail_sales')
+    .select('invoice_number')
+    .eq('id', saleId)
+    .maybeSingle()
+  return { id: saleId, invoiceNumber: String(saved?.invoice_number ?? '') }
+}
+
+export async function recordInvoiceDelivery(input: {
+  saleId: string
+  sentEmail: boolean
+  sentWhatsapp: boolean
+}): Promise<void> {
+  const { error } = await supabase.rpc('record_invoice_delivery', {
+    p_sale_id: input.saleId,
+    p_sent_email: input.sentEmail,
+    p_sent_whatsapp: input.sentWhatsapp,
+  })
+  if (error) throw error
 }
