@@ -44,6 +44,7 @@ export type SaleInvoice = {
   total: number
   address: string
   notes: string | null
+  invoiceNumber: string | null
   items: InvoiceItem[]
   extraRecipients: string[]
   company: CompanyBlock
@@ -96,7 +97,7 @@ export async function fetchSaleInvoice(
     const { data, error } = await adminClient
       .from('retail_sales')
       .select(
-        'id, customer_id, customer_name, customer_phone, customer_email, customer_address, payment_mode, payment_channel, sale_kind, status, subtotal, discount_amount, shipping_cost, total, amount_paid, notes, created_at, retail_sale_items(product_id, product_name, size_label, color_label, quantity, unit_price, line_total, products(slug))'
+        'id, invoice_number, customer_id, customer_name, customer_phone, customer_email, customer_address, payment_mode, payment_channel, sale_kind, status, subtotal, discount_amount, shipping_cost, total, amount_paid, notes, created_at, retail_sale_items(product_id, product_name, size_label, color_label, quantity, unit_price, line_total, products(slug))'
       )
       .eq('id', saleId)
       .maybeSingle()
@@ -150,6 +151,7 @@ export async function fetchSaleInvoice(
       total,
       address: String(data.customer_address ?? ''),
       notes: data.notes,
+      invoiceNumber: data.invoice_number ? String(data.invoice_number) : null,
       items: (data.retail_sale_items ?? []).map((row) => ({
         product_code: productCode(row),
         product_name: itemDescription(row),
@@ -203,6 +205,7 @@ export async function fetchSaleInvoice(
     total,
     address: '',
     notes: data.notes,
+    invoiceNumber: null,
     items: (data.vendor_sale_items ?? []).map((row) => ({
       product_code: productCode(row),
       product_name: itemDescription(row),
@@ -217,7 +220,7 @@ export async function fetchSaleInvoice(
 
 export function buildSaleInvoiceEmail(invoice: SaleInvoice) {
   const rendered = renderElunaInvoice({
-    folio: invoiceFolio(invoice.id),
+    folio: invoice.invoiceNumber || invoiceFolio(invoice.id),
     dateLabel: new Date(invoice.createdAt).toLocaleDateString('es-CO'),
     customerName: invoice.customerName,
     customerPhone: invoice.customerPhone,

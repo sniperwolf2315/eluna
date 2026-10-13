@@ -14,6 +14,7 @@ import {
 import {
   createRetailSale,
   fetchRetailSales,
+  recordInvoiceDelivery,
   retailPaymentLabel,
   retailSaleStatusLabel,
   type InvoiceChannel,
@@ -59,6 +60,7 @@ export function AdminPhysicalSalesPage() {
   const [amountPaid, setAmountPaid] = useState('')
   const [saleNotes, setSaleNotes] = useState('')
   const [storeWhatsapp, setStoreWhatsapp] = useState(STORE_WHATSAPP_LABEL)
+  const [invoiceQuery, setInvoiceQuery] = useState('')
   const [lines, setLines] = useState([{ ...emptyLine }])
 
   const [payCustomerId, setPayCustomerId] = useState('')
@@ -166,7 +168,7 @@ export function AdminPhysicalSalesPage() {
     try {
       const name = customerName.trim() || selected?.name || ''
       const paid = paymentMode === 'credito' ? parseOptionalCop(amountPaid) ?? 0 : null
-      const saleId = await createRetailSale({
+      const sale = await createRetailSale({
         customerId: customerId || null,
         customerName: name,
         customerPhone: phone,
@@ -181,7 +183,7 @@ export function AdminPhysicalSalesPage() {
         notes: saleNotes,
         lines: saleLines,
       })
-      const mailError = email ? await sendSaleInvoiceEmail('retail', saleId) : null
+      const mailError = email ? await sendSaleInvoiceEmail('retail', sale.id) : null
       let whatsappOpened = false
       if (phone) {
         const subtotal = saleLines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
@@ -200,8 +202,13 @@ export function AdminPhysicalSalesPage() {
         )
         whatsappOpened = Boolean(popup)
       }
+      await recordInvoiceDelivery({
+        saleId: sale.id,
+        sentEmail: Boolean(email) && !mailError,
+        sentWhatsapp: whatsappOpened,
+      })
       const sent = [
-        'Factura registrada y el inventario de los productos ya se descontó.',
+        `Factura ${sale.invoiceNumber || ''} registrada y el inventario de los productos ya se descontó.`.trim(),
         email
           ? mailError
             ? `El correo no se pudo enviar (${mailError}).`
@@ -585,15 +592,39 @@ export function AdminPhysicalSalesPage() {
 
       {tab === 'historial' && !loading && (
         <div className="admin-order-list">
-          {retailSales.length === 0 && <p className="muted">Sin ventas registradas.</p>}
-          {retailSales.map((sale) => (
+          <label>
+            Buscar factura
+            <input
+              value={invoiceQuery}
+              onChange={(e) => setInvoiceQuery(e.target.value)}
+              placeholder="Consecutivo, cliente, teléfono o correo"
+            />
+          </label>
+          {retailSales.length === 0 && <p className="muted">Sin facturas registradas.</p>}
+          {retailSales
+            .filter((sale) => {
+              const q = invoiceQuery.trim().toLowerCase()
+              if (!q) return true
+              return [sale.invoice_number, sale.customer_name, sale.customer_full_name, sale.customer_phone, sale.customer_email]
+                .some((value) => (value ?? '').toLowerCase().includes(q))
+            })
+            .map((sale) => (
             <article key={sale.id} className="admin-card admin-order-card">
               <div className="admin-order-head">
                 <div>
-                  <strong>{sale.customer_full_name || sale.customer_name || 'Cliente'}</strong>
+                  <strong>{sale.invoice_number || 'Sin consecutivo'}</strong>
                   <p className="muted small">
+                    {sale.customer_full_name || sale.customer_name || 'Cliente'} ·{' '}
                     {new Date(sale.created_at).toLocaleString('es-CO')} ·{' '}
                     {retailPaymentLabel(sale.payment_mode)}
+                  </p>
+                  <p className="muted small">
+                    {sale.customer_phone || 'Sin WhatsApp'}
+                    {sale.customer_email ? ` · ${sale.customer_email}` : ''}
+                    {' · '}
+                    {sale.sent_email ? 'Correo enviado' : 'Sin correo'}
+                    {' · '}
+                    {sale.sent_whatsapp ? 'WhatsApp abierto' : 'Sin WhatsApp'}
                   </p>
                 </div>
                 <span className="tag tag-info">{retailSaleStatusLabel(sale.status)}</span>
