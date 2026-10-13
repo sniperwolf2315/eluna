@@ -31,6 +31,7 @@ const files = [
   '20260825120000_product_listed_in_store.sql',
   '20261010150000_manual_invoice_fields.sql',
   '20261010170000_invoice_consecutive.sql',
+  '20261013120000_vendors_phone_for_admin.sql',
 ]
 
 const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), 'migrations')

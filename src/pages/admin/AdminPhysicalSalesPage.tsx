@@ -8,9 +8,11 @@ import {
   cancelVendorSale,
   confirmVendorSale,
   fetchVendorSales,
+  getVendorUnitPrice,
   vendorSaleStatusLabel,
   type VendorSale,
 } from '@/lib/vendorSales'
+import { fetchVendorsForAdmin, type VendorListItem } from '@/lib/vendorWallet'
 import {
   createRetailSale,
   fetchRetailSales,
@@ -39,6 +41,7 @@ export function AdminPhysicalSalesPage() {
   const [tab, setTab] = useState<Tab>('venta')
   const [products, setProducts] = useState<Product[]>([])
   const [customers, setCustomers] = useState<StoreCustomer[]>([])
+  const [vendors, setVendors] = useState<VendorListItem[]>([])
   const [retailSales, setRetailSales] = useState<RetailSale[]>([])
   const [vendorSales, setVendorSales] = useState<VendorSale[]>([])
   const [loading, setLoading] = useState(true)
@@ -48,6 +51,7 @@ export function AdminPhysicalSalesPage() {
   const [actingId, setActingId] = useState<string | null>(null)
 
   const [customerId, setCustomerId] = useState('')
+  const [vendorId, setVendorId] = useState('')
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
   const [customerEmail, setCustomerEmail] = useState('')
@@ -72,19 +76,20 @@ export function AdminPhysicalSalesPage() {
     setLoading(true)
     setError(null)
     try {
-      const [prods, custs, retail, vendor] = await Promise.all([
+      const [prods, custs, vendorList, retail, vendor] = await Promise.all([
         fetchAdminProducts(),
         fetchStoreCustomers(),
+        fetchVendorsForAdmin(),
         fetchRetailSales(),
         fetchVendorSales(),
       ])
       setProducts(prods.filter((p) => p.is_active))
       setCustomers(custs)
+      setVendors(vendorList)
       setRetailSales(retail)
       setVendorSales(vendor)
       const company = await fetchCompanySettings().catch(() => null)
       if (company?.phone) setStoreWhatsapp(formatStoreWhatsapp(company.phone))
-      if (!customerId && custs[0]) setCustomerId(custs[0].id)
       if (!payCustomerId && custs[0]) setPayCustomerId(custs[0].id)
     } catch (err) {
       setError(formatSupabaseError(err))
@@ -99,6 +104,12 @@ export function AdminPhysicalSalesPage() {
 
   function productById(id: string) {
     return products.find((p) => p.id === id)
+  }
+
+  const wholesalePricing = Boolean(vendorId) || saleKind === 'mayorista'
+
+  function unitPriceForProduct(product: Product): number {
+    return wholesalePricing ? getVendorUnitPrice(product) : getProductDisplayPrice(product)
   }
 
   function variantsInStock(product: Product): ProductVariant[] {
@@ -130,7 +141,7 @@ export function AdminPhysicalSalesPage() {
         sizeLabel: variant?.size_label ?? null,
         colorLabel: variant?.color_label ?? null,
         productName: product.name,
-        unitPrice: getProductDisplayPrice(product),
+        unitPrice: unitPriceForProduct(product),
         quantity: qty,
       })
     }
@@ -144,14 +155,23 @@ export function AdminPhysicalSalesPage() {
       setError('Revisa productos, variantes y cantidades.')
       return
     }
-    if (!customerId && !customerName.trim()) {
-      setError('Indica el cliente (existente o nombre nuevo).')
+    if (!customerId && !vendorId && !customerName.trim()) {
+      setError('Indica el cliente o vendedor (existente o nombre nuevo).')
       return
     }
 
-    const selected = customers.find((c) => c.id === customerId)
-    const phone = customerPhone.trim() || selected?.phone?.trim() || ''
-    const email = customerEmail.trim() || selected?.email?.trim() || ''
+    const selectedCustomer = customers.find((c) => c.id === customerId)
+    const selectedVendor = vendors.find((v) => v.vendor_id === vendorId)
+    const phone =
+      customerPhone.trim() ||
+      selectedCustomer?.phone?.trim() ||
+      selectedVendor?.phone?.trim() ||
+      ''
+    const email =
+      customerEmail.trim() ||
+      selectedCustomer?.email?.trim() ||
+      selectedVendor?.email?.trim() ||
+      ''
     if (!phone && !email) {
       setError('Indica un correo o el WhatsApp (teléfono de la factura). Hace falta uno de los dos para enviarla.')
       return
@@ -166,17 +186,24 @@ export function AdminPhysicalSalesPage() {
     setError(null)
     setSuccess(null)
     try {
-      const name = customerName.trim() || selected?.name || ''
+      const name =
+        customerName.trim() ||
+        selectedCustomer?.name ||
+        selectedVendor?.full_name?.trim() ||
+        selectedVendor?.email ||
+        ''
+      const effectiveSaleKind: InvoiceKind = vendorId ? 'mayorista' : saleKind
       const paid = paymentMode === 'credito' ? parseOptionalCop(amountPaid) ?? 0 : null
       const sale = await createRetailSale({
-        customerId: customerId || null,
+        // El vendedor no es store_customer: se crea/actualiza cliente con sus datos.
+        customerId: vendorId ? null : customerId || null,
         customerName: name,
         customerPhone: phone,
         customerEmail: email,
         customerAddress: customerAddress.trim(),
         paymentMode,
         paymentChannel,
-        saleKind,
+        saleKind: effectiveSaleKind,
         discount: parseOptionalCop(discount) ?? 0,
         shipping: parseOptionalCop(shipping) ?? 0,
         amountPaid: paid,
@@ -235,14 +262,41 @@ export function AdminPhysicalSalesPage() {
     }
   }
 
-  function selectCustomer(id: string) {
-    setCustomerId(id)
+  function selectParty(value: string) {
+    if (!value) {
+      setCustomerId('')
+      setVendorId('')
+      setSaleKind('detal')
+      return
+    }
+    if (value.startsWith('vendor:')) {
+      const id = value.slice('vendor:'.length)
+      const vendor = vendors.find((v) => v.vendor_id === id)
+      setCustomerId('')
+      setVendorId(id)
+      setSaleKind('mayorista')
+      if (!vendor) return
+      setCustomerName(vendor.full_name?.trim() || vendor.email)
+      setCustomerPhone(vendor.phone ?? '')
+      setCustomerEmail(vendor.email)
+      return
+    }
+    const id = value.startsWith('customer:') ? value.slice('customer:'.length) : value
     const customer = customers.find((c) => c.id === id)
+    setVendorId('')
+    setCustomerId(id)
+    setSaleKind('detal')
     if (!customer) return
     setCustomerName(customer.name)
     setCustomerPhone(customer.phone ?? '')
     setCustomerEmail(customer.email ?? '')
   }
+
+  const partyValue = vendorId
+    ? `vendor:${vendorId}`
+    : customerId
+      ? `customer:${customerId}`
+      : ''
 
   async function handleCustomerPayment(e: FormEvent) {
     e.preventDefault()
@@ -348,18 +402,32 @@ export function AdminPhysicalSalesPage() {
 
           <div className="form-row">
             <label>
-              Cliente existente
-              <select value={customerId} onChange={(e) => selectCustomer(e.target.value)}>
+              Cliente o vendedor
+              <select value={partyValue} onChange={(e) => selectParty(e.target.value)}>
                 <option value="">— Nuevo cliente —</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} {c.balance_owed > 0 ? `(${formatPrice(c.balance_owed)} debe)` : ''}
-                  </option>
-                ))}
+                {customers.length > 0 && (
+                  <optgroup label="Clientes">
+                    {customers.map((c) => (
+                      <option key={c.id} value={`customer:${c.id}`}>
+                        {c.name} {c.balance_owed > 0 ? `(${formatPrice(c.balance_owed)} debe)` : ''}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {vendors.length > 0 && (
+                  <optgroup label="Vendedores (precio mayorista)">
+                    {vendors.map((v) => (
+                      <option key={v.vendor_id} value={`vendor:${v.vendor_id}`}>
+                        {v.full_name || v.email}
+                        {v.balance_owed > 0 ? ` (${formatPrice(v.balance_owed)} debe)` : ''}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </label>
             <label>
-              Nombre cliente
+              Nombre
               <input value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
             </label>
             <label>
@@ -410,12 +478,23 @@ export function AdminPhysicalSalesPage() {
             </label>
             <label>
               Tipo de venta
-              <select value={saleKind} onChange={(e) => setSaleKind(e.target.value as InvoiceKind)}>
+              <select
+                value={saleKind}
+                onChange={(e) => setSaleKind(e.target.value as InvoiceKind)}
+                disabled={Boolean(vendorId)}
+              >
                 <option value="detal">Detal</option>
                 <option value="mayorista">Mayorista</option>
               </select>
             </label>
           </div>
+          {wholesalePricing && (
+            <p className="muted small">
+              {vendorId
+                ? 'Vendedor seleccionado: los productos se liquidan a precio mayorista.'
+                : 'Venta mayorista: los productos usan el precio de vendedor.'}
+            </p>
+          )}
           <div className="form-row">
             <label>
               Descuento
@@ -461,7 +540,8 @@ export function AdminPhysicalSalesPage() {
                     <option value="">Seleccionar…</option>
                     {products.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name} — {formatPrice(p.price)}
+                        {p.name} — {formatPrice(unitPriceForProduct(p))}
+                        {wholesalePricing ? ' (mayorista)' : ''}
                       </option>
                     ))}
                   </select>

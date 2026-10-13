@@ -6,6 +6,7 @@ export interface VendorListItem {
   vendor_id: string
   email: string
   full_name: string | null
+  phone: string | null
   balance_owed: number
   credit_limit: number | null
 }
