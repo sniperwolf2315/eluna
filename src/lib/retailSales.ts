@@ -132,3 +132,26 @@ export async function recordInvoiceDelivery(input: {
   })
   if (error) throw error
 }
+
+export async function fetchPhysicalStock(): Promise<Map<string, number>> {
+  const { data: warehouses, error } = await supabase
+    .from('warehouses')
+    .select('id, maps_to_store')
+    .eq('is_active', true)
+  if (error) throw error
+  const ids = (warehouses ?? [])
+    .filter((row) => !row.maps_to_store)
+    .map((row) => String(row.id))
+  const totals = new Map<string, number>()
+  if (ids.length === 0) return totals
+  const { data: rows, error: stockError } = await supabase
+    .from('warehouse_stock')
+    .select('product_id, variant_id, quantity')
+    .in('warehouse_id', ids)
+  if (stockError) throw stockError
+  for (const row of rows ?? []) {
+    const key = `${row.product_id}:${row.variant_id ?? ''}`
+    totals.set(key, (totals.get(key) ?? 0) + Number(row.quantity ?? 0))
+  }
+  return totals
+}

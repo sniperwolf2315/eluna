@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from '@/lib/supabase'
+import { formatEdgeFunctionError } from '@/lib/supabaseError'
 
 export type SaleEmailSource = 'retail' | 'vendor'
 export type InventoryNoticeKind = 'entrega' | 'devolucion'
@@ -11,7 +12,7 @@ async function invokeAccountEmail(body: Record<string, unknown>): Promise<string
     if (data?.error) throw new Error(String(data.error))
     return null
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err)
+    const msg = await formatEdgeFunctionError(err)
     console.warn('send-account-email', msg)
     return msg
   }

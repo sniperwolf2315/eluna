@@ -1,4 +1,5 @@
 import { STORE_WHATSAPP_LABEL } from '@/lib/storeWhatsapp'
+import { invoiceWhatsappNumber } from '@/lib/invoiceSend'
 
 export function invoiceWhatsappUrl(input: {
   phone: string
@@ -7,8 +8,7 @@ export function invoiceWhatsappUrl(input: {
   total: number
   notes?: string
 }) {
-  const digits = input.phone.replace(/\D/g, '')
-  const intl = digits.startsWith('57') ? digits : `57${digits}`
+  const intl = invoiceWhatsappNumber(input.phone)
   const total = new Intl.NumberFormat('es-CO', {
     style: 'currency',
     currency: 'COP',

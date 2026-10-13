@@ -243,7 +243,7 @@ export function buildSaleInvoiceEmail(invoice: SaleInvoice) {
   })
 
   return {
-    subject: `Factura ELUNA ${invoiceFolio(invoice.id)} — ${invoice.customerName}`,
+    subject: `Factura ELUNA ${invoice.invoiceNumber || invoiceFolio(invoice.id)} — ${invoice.customerName}`,
     html: rendered.html,
     text: rendered.text,
   }
